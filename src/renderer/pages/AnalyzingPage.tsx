@@ -1,0 +1,156 @@
+/**
+ * このファイルは何をするファイルか:
+ * 「解析中」画面(ルート `/analyzing`)を表示するページコンポーネントです。
+ * マスコットから渡された画像を実際に解析APIへ送信し、結果に応じて
+ * 解析結果確認画面へ自動的に移動する「つなぎ役」の画面です。
+ *
+ * このファイルの中でやっていること:
+ * - `pendingImage`(ストアに保存された、これから解析する画像)を読み取る
+ * - `runAnalysis`: 解析APIを呼び出し、結果によって次の挙動を分岐する
+ *   - 解析自体が失敗した状態(status: 'failed')で返ってきた場合は、
+ *     その場でエラー画面を表示する(OCR失敗などのケース)
+ *   - 解析が成功していれば、結果をストアに保存して確認画面(/review/:id)へ移動する
+ * - `mutate`ではなく`mutateAsync`を使っている理由: `mutate`のコールバックは
+ *   タイミングによって呼ばれないことがあったため、Promiseを直接awaitできる
+ *   `mutateAsync`に変更して確実性を高めている
+ * - 画面がマウントされた時に自動で1回だけ解析を実行する(`startedRef`で二重実行を防止)
+ * - 画像が届いていない/解析が失敗した/通信自体が失敗した、の3パターンでエラー表示を出す
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ApiError } from '@shared/types/api'
+import { ErrorState } from '@renderer/components/feedback/ErrorState'
+import { LoadingState } from '@renderer/components/feedback/LoadingState'
+import { useAnalyzeImage } from '@renderer/hooks/useAnalysis'
+import { useAnalysisStore } from '@renderer/stores/analysisStore'
+import { usePendingImageStore } from '@renderer/stores/pendingImageStore'
+
+export function AnalyzingPage(): JSX.Element {
+  const navigate = useNavigate()
+  const pendingImage = usePendingImageStore((state) => state.pendingImage)
+  const setPendingImage = usePendingImageStore((state) => state.setPendingImage)
+  const setCurrentAnalysis = useAnalysisStore((state) => state.setCurrentAnalysis)
+  const { mutateAsync, reset } = useAnalyzeImage()
+  const [analysisError, setAnalysisError] = useState<ApiError | null>(null)
+  // 画面マウント時の自動実行を1回だけに制限するためのフラグ
+  const startedRef = useRef(false)
+  const requestInFlightRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  // Rejectされたエラーを画面自身の状態へ確実に保存する。React Queryの
+  // observer状態だけに依存しないため、通信完了後にスピナーが残り続けない。
+  const runAnalysis = useCallback(async (): Promise<void> => {
+    if (!pendingImage || requestInFlightRef.current) return
+    requestInFlightRef.current = true
+    setAnalysisError(null)
+    setCurrentAnalysis(null)
+    reset()
+
+    try {
+      const analysis = await mutateAsync(pendingImage.file)
+      if (!mountedRef.current) return
+
+      if (analysis.status !== 'completed' || !analysis.result) {
+        setAnalysisError(
+          analysis.error
+            ? new ApiError(analysis.error)
+            : new ApiError({
+                code: 'ANALYSIS_RESPONSE_INVALID',
+                message: 'AI解析結果を確認できませんでした。もう一度お試しください。'
+              })
+        )
+        return
+      }
+
+      setCurrentAnalysis(analysis)
+      navigate(`/review/${analysis.id}`, { replace: true })
+    } catch (error) {
+      if (mountedRef.current) setAnalysisError(toSafeAnalysisError(error))
+    } finally {
+      requestInFlightRef.current = false
+    }
+  }, [mutateAsync, navigate, pendingImage, reset, setCurrentAnalysis])
+
+  const leaveAnalysis = useCallback(
+    (destination: '/' | '/settings'): void => {
+      reset()
+      setAnalysisError(null)
+      setCurrentAnalysis(null)
+      setPendingImage(null)
+      navigate(destination)
+    },
+    [navigate, reset, setCurrentAnalysis, setPendingImage]
+  )
+
+  // 画面が表示された時、pendingImageがあれば自動的に解析を開始する(初回のみ)
+  useEffect(() => {
+    if (!pendingImage || startedRef.current) return
+    startedRef.current = true
+    void runAnalysis()
+  }, [pendingImage, runAnalysis])
+
+  // ケース1: そもそも画像が読み込めていない(PendingImageListenerでの読み込み失敗)
+  if (!pendingImage) {
+    return (
+      <div className="mx-auto mt-16 max-w-md">
+        <ErrorState
+          error={new Error('画像を読み込めませんでした。もう一度スクショまたはドラッグ＆ドロップしてください。')}
+          onCancel={() => leaveAnalysis('/')}
+          cancelLabel="画像選択へ戻る"
+        />
+      </div>
+    )
+  }
+
+  // APIキー未設定は設定画面への導線を出す。それ以外は同じ画像で再試行できる。
+  if (analysisError) {
+    const needsApiKey =
+      analysisError.code === 'API_KEY_NOT_CONFIGURED' ||
+      analysisError.code === 'API_KEY_INVALID'
+    return (
+      <div className="mx-auto mt-16 max-w-md">
+        <ErrorState
+          error={analysisError}
+          onRetry={
+            needsApiKey
+              ? () => leaveAnalysis('/settings')
+              : () => {
+                  void runAnalysis()
+                }
+          }
+          retryLabel={needsApiKey ? '設定画面へ移動' : '同じ画像でもう一度試す'}
+          onCancel={() => leaveAnalysis('/')}
+          cancelLabel="画像選択へ戻る"
+        />
+      </div>
+    )
+  }
+
+  // 通常時: 解析中の画像プレビューとローディング表示を出す
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4">
+      <img
+        src={pendingImage.previewUrl}
+        alt="解析中の画像"
+        className="max-h-48 rounded-2xl border border-secondary/40 object-contain shadow"
+      />
+      <LoadingState label="もぐもぐ解析中…" />
+    </div>
+  )
+}
+
+function toSafeAnalysisError(error: unknown): ApiError {
+  if (error instanceof ApiError && error.code !== 'UNKNOWN_ERROR') return error
+  return new ApiError({
+    code: 'UNKNOWN_ERROR',
+    message: '画像解析に失敗しました。もう一度お試しください。'
+  })
+}

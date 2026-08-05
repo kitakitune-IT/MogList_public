@@ -1,0 +1,313 @@
+// @vitest-environment node
+
+import { afterEach, describe, expect, it } from 'vitest'
+import type { FastifyInstance } from 'fastify'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ApiErrorResponse, Task, TaskListResponse } from '@shared/types/api'
+import { createBackendServer } from './server'
+
+const servers: FastifyInstance[] = []
+const temporaryDirectories: string[] = []
+
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => server.close()))
+  await Promise.all(
+    temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))
+  )
+})
+
+async function createUserDataPath(): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), 'mogulis-task-test-'))
+  temporaryDirectories.push(directory)
+  return directory
+}
+
+async function createTestServer(userDataPath?: string): Promise<FastifyInstance> {
+  const resolvedUserDataPath = userDataPath ?? (await createUserDataPath())
+  const server = await createBackendServer({
+    version: 'test-version',
+    userDataPath: resolvedUserDataPath,
+    logger: false
+  })
+  servers.push(server)
+  return server
+}
+
+async function createTask(
+  server: FastifyInstance,
+  overrides: Record<string, unknown> = {}
+): Promise<Task> {
+  const response = await server.inject({
+    method: 'POST',
+    url: '/api/v1/tasks',
+    payload: {
+      title: 'レポート課題',
+      subject: '情報',
+      deadline: '2030-04-10T23:59:00+09:00',
+      submissionMethod: 'LMS',
+      description: '第1章を提出する',
+      ...overrides
+    }
+  })
+  expect(response.statusCode).toBe(201)
+  return response.json<Task>()
+}
+
+describe('task CRUD API', () => {
+  it('creates, lists, and retrieves a task with the existing response contract', async () => {
+    const server = await createTestServer()
+    const task = await createTask(server)
+
+    expect(task.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(task.status).toBe('incomplete')
+    expect(task.calendarSync).toEqual({ status: 'not_synced' })
+    expect(task.confidence).toBeNull()
+    expect(Number.isNaN(Date.parse(task.createdAt))).toBe(false)
+
+    const listResponse = await server.inject({ method: 'GET', url: '/api/v1/tasks' })
+    expect(listResponse.statusCode).toBe(200)
+    expect(listResponse.json<TaskListResponse>()).toMatchObject({
+      tasks: [{ id: task.id }],
+      total: 1,
+      page: 1,
+      pageSize: 50
+    })
+
+    const detailResponse = await server.inject({
+      method: 'GET',
+      url: `/api/v1/tasks/${task.id}`
+    })
+    expect(detailResponse.statusCode).toBe(200)
+    expect(detailResponse.json<Task>()).toEqual(task)
+  })
+
+  it('updates fields, clears nullable fields, and preserves createdAt', async () => {
+    const server = await createTestServer()
+    const task = await createTask(server)
+
+    const response = await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/tasks/${task.id}`,
+      payload: {
+        title: '更新済みレポート',
+        subject: null,
+        submissionMethod: null,
+        description: null
+      }
+    })
+    const updated = response.json<Task>()
+
+    expect(response.statusCode).toBe(200)
+    expect(updated).toMatchObject({
+      title: '更新済みレポート',
+      subject: null,
+      submissionMethod: null,
+      description: null,
+      createdAt: task.createdAt
+    })
+    expect(Date.parse(updated.updatedAt)).toBeGreaterThanOrEqual(Date.parse(task.updatedAt))
+  })
+
+  it('changes status and deletes a task', async () => {
+    const server = await createTestServer()
+    const task = await createTask(server)
+
+    const statusResponse = await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/tasks/${task.id}/status`,
+      payload: { status: 'completed' }
+    })
+    expect(statusResponse.statusCode).toBe(200)
+    expect(statusResponse.json<Task>().status).toBe('completed')
+
+    const deleteResponse = await server.inject({
+      method: 'DELETE',
+      url: `/api/v1/tasks/${task.id}`
+    })
+    expect(deleteResponse.statusCode).toBe(204)
+    expect(deleteResponse.body).toBe('')
+
+    const detailResponse = await server.inject({
+      method: 'GET',
+      url: `/api/v1/tasks/${task.id}`
+    })
+    expect(detailResponse.statusCode).toBe(404)
+    expect(detailResponse.json<ApiErrorResponse>().error.code).toBe('NOT_FOUND')
+  })
+
+  it('returns NOT_FOUND for valid missing IDs', async () => {
+    const server = await createTestServer()
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/v1/tasks/00000000-0000-4000-8000-000000000000'
+    })
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json<ApiErrorResponse>().error.code).toBe('NOT_FOUND')
+  })
+
+  it('returns VALIDATION_ERROR for invalid bodies, IDs, statuses, dates, and queries', async () => {
+    const server = await createTestServer()
+    const requests = [
+      server.inject({ method: 'POST', url: '/api/v1/tasks', payload: {} }),
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/tasks',
+        payload: { title: '課題', deadline: 'not-a-date' }
+      }),
+      server.inject({ method: 'GET', url: '/api/v1/tasks/not-a-uuid' }),
+      server.inject({ method: 'GET', url: '/api/v1/tasks?page=0&pageSize=nope' }),
+      server.inject({
+        method: 'PATCH',
+        url: '/api/v1/tasks/00000000-0000-4000-8000-000000000000/status',
+        payload: { status: 'unknown' }
+      }),
+      server.inject({
+        method: 'PATCH',
+        url: '/api/v1/tasks/00000000-0000-4000-8000-000000000000',
+        payload: { title: null }
+      }),
+      server.inject({
+        method: 'PATCH',
+        url: '/api/v1/tasks/00000000-0000-4000-8000-000000000000',
+        payload: { title: '   ', deadline: null }
+      }),
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/tasks',
+        headers: { 'content-type': 'application/json' },
+        payload: '{ invalid json'
+      })
+    ]
+
+    for (const response of await Promise.all(requests)) {
+      expect(response.statusCode).toBe(422)
+      expect(response.json<ApiErrorResponse>().error.code).toBe('VALIDATION_ERROR')
+    }
+  })
+
+  it('searches, filters, sorts, and paginates consistently with the renderer mock', async () => {
+    const server = await createTestServer()
+    const later = await createTask(server, {
+      title: '数学レポート',
+      subject: '数学',
+      deadline: '2035-05-02T10:00:00+09:00'
+    })
+    const earlier = await createTask(server, {
+      title: '英語エッセイ',
+      subject: '英語',
+      description: '数学との比較',
+      deadline: '2035-05-01T10:00:00+09:00'
+    })
+    await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/tasks/${later.id}/status`,
+      payload: { status: 'completed' }
+    })
+
+    const filtered = await server.inject({
+      method: 'GET',
+      url: '/api/v1/tasks?search=%E6%95%B0%E5%AD%A6&filter=incomplete&sort=deadlineAsc&page=1&pageSize=1'
+    })
+    expect(filtered.statusCode).toBe(200)
+    expect(filtered.json<TaskListResponse>()).toMatchObject({
+      tasks: [{ id: earlier.id }],
+      total: 1,
+      page: 1,
+      pageSize: 1
+    })
+
+    const completed = await server.inject({
+      method: 'GET',
+      url: '/api/v1/tasks?filter=completed'
+    })
+    expect(completed.json<TaskListResponse>()).toMatchObject({
+      tasks: [{ id: later.id }],
+      total: 1
+    })
+
+    const sorted = await server.inject({
+      method: 'GET',
+      url: '/api/v1/tasks?sort=deadlineAsc&page=2&pageSize=1'
+    })
+    expect(sorted.json<TaskListResponse>()).toMatchObject({
+      tasks: [{ id: later.id }],
+      total: 2,
+      page: 2,
+      pageSize: 1
+    })
+  })
+
+  it('persists tasks and reloads them after the server is recreated', async () => {
+    const userDataPath = await createUserDataPath()
+    const firstServer = await createTestServer(userDataPath)
+    const task = await createTask(firstServer)
+    const filePath = join(userDataPath, 'data', 'tasks.json')
+    const document = JSON.parse(await readFile(filePath, 'utf8')) as {
+      version: number
+      tasks: Task[]
+    }
+
+    expect(document.version).toBe(1)
+    expect(document.tasks).toEqual([task])
+
+    await firstServer.close()
+    servers.splice(servers.indexOf(firstServer), 1)
+    const secondServer = await createTestServer(userDataPath)
+    const response = await secondServer.inject({ method: 'GET', url: '/api/v1/tasks' })
+    expect(response.json<TaskListResponse>().tasks).toEqual([task])
+  })
+
+  it('serializes concurrent writes without losing tasks', async () => {
+    const userDataPath = await createUserDataPath()
+    const server = await createTestServer(userDataPath)
+
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        server.inject({
+          method: 'POST',
+          url: '/api/v1/tasks',
+          payload: {
+            title: `同時作成${index}`,
+            deadline: `2035-06-${String(index + 1).padStart(2, '0')}T12:00:00+09:00`
+          }
+        })
+      )
+    )
+    expect(responses.every((response) => response.statusCode === 201)).toBe(true)
+
+    const filePath = join(userDataPath, 'data', 'tasks.json')
+    const document = JSON.parse(await readFile(filePath, 'utf8')) as { tasks: Task[] }
+    expect(document.tasks).toHaveLength(10)
+    expect(new Set(document.tasks.map((task) => task.id)).size).toBe(10)
+  })
+
+  it('rejects corrupt JSON without overwriting it', async () => {
+    const userDataPath = await createUserDataPath()
+    const firstServer = await createTestServer(userDataPath)
+    await firstServer.close()
+    servers.splice(servers.indexOf(firstServer), 1)
+
+    const filePath = join(userDataPath, 'data', 'tasks.json')
+    const corruptSource = '{ this is not valid JSON'
+    await writeFile(filePath, corruptSource, 'utf8')
+
+    await expect(
+      createBackendServer({ version: 'test-version', userDataPath, logger: false })
+    ).rejects.toThrow('保存データを読み込めませんでした。')
+    expect(await readFile(filePath, 'utf8')).toBe(corruptSource)
+  })
+
+  it('returns the common 404 response for unexpected paths and methods', async () => {
+    const server = await createTestServer()
+    const unknownPath = await server.inject({ method: 'GET', url: '/api/v1/not-found' })
+    const unknownMethod = await server.inject({ method: 'PUT', url: '/api/v1/tasks' })
+
+    for (const response of [unknownPath, unknownMethod]) {
+      expect(response.statusCode).toBe(404)
+      expect(response.json<ApiErrorResponse>().error.code).toBe('NOT_FOUND')
+    }
+  })
+})
