@@ -18,11 +18,13 @@
  */
 
 import { format, parseISO } from 'date-fns'
-import { Clock, Flame, ImageIcon, Pencil, Trash2 } from 'lucide-react'
+import { Clock, Flame, ImageIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Task } from '@shared/types/api'
 import acornIcon from '@renderer/assets/illustrations/acorn.png'
+import deleteIcon from '@renderer/assets/icons/delete.png'
+import editIcon from '@renderer/assets/icons/edit.png'
 import { ConfirmDialog } from '@renderer/components/feedback/ConfirmDialog'
 import { useToast } from '@renderer/components/feedback/ToastProvider'
 import { useDeleteTask, useUpdateTaskStatus } from '@renderer/hooks/useTaskMutations'
@@ -89,17 +91,17 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
                 aria-label="削除"
-                className="rounded-lg p-1 text-primary transition hover:bg-primary/10"
+                className="rounded-lg p-1 transition hover:bg-primary/10"
               >
-                <Trash2 className="h-4 w-4" />
+                <img src={deleteIcon} alt="" className="h-4 w-4 object-contain" />
               </button>
               <button
                 type="button"
                 onClick={() => navigate(`/tasks/${task.id}`)}
                 aria-label="編集"
-                className="rounded-lg p-1 text-primary transition hover:bg-primary/10"
+                className="rounded-lg p-1 transition hover:bg-primary/10"
               >
-                <Pencil className="h-4 w-4" />
+                <img src={editIcon} alt="" className="h-4 w-4 object-contain" />
               </button>
             </div>
           </div>
