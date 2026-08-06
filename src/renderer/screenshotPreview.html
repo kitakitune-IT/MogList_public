@@ -1,0 +1,20 @@
+<!--
+  このファイルは何をするファイルか:
+  スクショ撮影直後にデスクトップへ一時的に表示される「プレビューウィンドウ」の
+  土台となるHTMLファイルです。撮った画像をユーザーがもぐたへドラッグ&ドロップして
+  食べさせるまでの間、ここに画像を置いておきます。
+  実際の見た目・挙動はReact(screenshotPreviewApp/main.tsx)が#root要素の中に描画します。
+-->
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MoguLis - スクショプレビュー</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- ここから先はReactアプリ(screenshotPreviewApp/main.tsx)が描画を担当する -->
+    <script type="module" src="./screenshotPreviewApp/main.tsx"></script>
+  </body>
+</html>
