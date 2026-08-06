@@ -26,6 +26,7 @@ function buildTask(overrides: Partial<Task> & Pick<Task, 'id' | 'title' | 'deadl
     description: null,
     status: 'incomplete',
     sourceImageUrl: null,
+    sourceImageName: null,
     analysisId: null,
     confidence: null,
     calendarSync: { status: 'synced', provider: 'Google Calendar', syncedAt: now },
@@ -45,7 +46,8 @@ export const INITIAL_MOCK_TASKS: Task[] = [
     submissionMethod: '授業内で提出',
     description: '第6章の演習問題1〜10を解いて提出する。',
     confidence: 'high',
-    sourceImageUrl: buildPlaceholderScreenshotDataUrl('線形代数 演習プリント')
+    sourceImageUrl: buildPlaceholderScreenshotDataUrl('線形代数 演習プリント'),
+    sourceImageName: 'linear_algebra_print.png'
   }),
   // 数日後が締切の課題
   buildTask({
@@ -56,7 +58,8 @@ export const INITIAL_MOCK_TASKS: Task[] = [
     submissionMethod: 'LMS（Moodle）経由で提出',
     description: '二分探索木の実装と計算量の考察をレポートにまとめて提出すること。',
     confidence: 'high',
-    sourceImageUrl: buildPlaceholderScreenshotDataUrl('アルゴリズム第5回レポート')
+    sourceImageUrl: buildPlaceholderScreenshotDataUrl('アルゴリズム第5回レポート'),
+    sourceImageName: 'algorithm_report5.png'
   }),
   // カレンダー連携に失敗しているケース
   buildTask({

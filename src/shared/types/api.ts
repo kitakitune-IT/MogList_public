@@ -107,6 +107,10 @@ export interface Task {
   description: string | null
   status: TaskStatus
   sourceImageUrl: string | null
+  /** Original file name of the source image (e.g. "meeting_notes.png"), for display. */
+  // (元画像の元々のファイル名。サーバー側の保存名はUUIDベースで意味を持たないため、
+  //  一覧画面に表示する用に、ユーザーが選んだ/撮影した時点の名前を別途保持する)
+  sourceImageName: string | null
   analysisId: string | null // どの解析結果から作られた課題かの紐付け
   confidence: ConfidenceLevel | null // 手動登録の場合はnull
   calendarSync: CalendarSyncResult | null
@@ -123,6 +127,7 @@ export interface CreateTaskInput {
   submissionMethod?: string
   description?: string
   sourceImageUrl?: string
+  sourceImageName?: string
   analysisId?: string
 }
 
@@ -135,6 +140,7 @@ export interface UpdateTaskInput {
   submissionMethod?: string | null
   description?: string | null
   sourceImageUrl?: string | null
+  sourceImageName?: string | null
   analysisId?: string | null
 }
 

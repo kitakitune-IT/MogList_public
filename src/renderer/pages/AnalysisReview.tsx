@@ -1,8 +1,8 @@
 /**
  * このファイルは何をするファイルか:
  * 解析結果確認画面(ルート `/review/:analysisId`)を表示するページコンポーネントです。
- * AIの解析結果を表示・編集し、「登録する」ボタンで実際の課題として登録する
- * 一連の流れ(確認→登録→完了)をこの1画面の中で完結させています。
+ * デザインモックアップ(registration.png)に合わせ、AIの解析結果を1つの画面で
+ * 表示・編集し、「登録」ボタンで実際の課題として登録する流れをまとめています。
  *
  * このファイルの中でやっていること:
  * - URLの `analysisId` と、ストアに保存されている `currentAnalysis` を突き合わせ、
@@ -12,21 +12,20 @@
  *   (別ルートへ移動せず、同じ画面内で状態を切り替えて完了画面にしている)
  * - `handleSubmit`: フォームの入力値から `CreateTaskInput` を組み立てて課題を登録する。
  *   登録に成功したら完了画面へ切り替え、待機中の画像もクリアする
- * - `handleRetryAnalysis`: 「もう一度解析」ボタンで再解析を実行し、
- *   結果をストアに保存し直す(フォームは新しい結果で自動的に再初期化される)
- * - 登録・再解析の成功/失敗を、トースト通知でユーザーに知らせる
+ * - `handleChangeImage`: 「画像変更」ボタンで、この解析結果を破棄してタスク一覧へ戻る
+ *   (別の画像をもぐたへドラッグ&ドロップ/スクショし直してもらう)
+ * - 登録の成功/失敗を、トースト通知でユーザーに知らせる
  */
 
-import { CheckCircle2, ImageOff } from 'lucide-react'
+import { ImageOff } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Task } from '@shared/types/api'
 import { AnalysisReviewForm } from '@renderer/components/analysis/AnalysisReviewForm'
 import { EmptyState } from '@renderer/components/feedback/EmptyState'
 import { useToast } from '@renderer/components/feedback/ToastProvider'
-import { CalendarSyncBadge } from '@renderer/components/task/CalendarSyncBadge'
+import { TaskRegisteredScreen } from '@renderer/components/task/TaskRegisteredScreen'
 import { mapAnalysisResultToFormValues } from '@renderer/features/analysis/mapAnalysisToFormValues'
-import { useRetryAnalysis } from '@renderer/hooks/useAnalysis'
 import { useCreateTask } from '@renderer/hooks/useTaskMutations'
 import { combineDeadline } from '@renderer/lib/deadline'
 import type { TaskFormValues } from '@renderer/schemas/taskForm'
@@ -39,9 +38,9 @@ export function AnalysisReview(): JSX.Element {
   const { showToast } = useToast()
   const currentAnalysis = useAnalysisStore((state) => state.currentAnalysis)
   const setCurrentAnalysis = useAnalysisStore((state) => state.setCurrentAnalysis)
+  const pendingImage = usePendingImageStore((state) => state.pendingImage)
   const setPendingImage = usePendingImageStore((state) => state.setPendingImage)
   const createTaskMutation = useCreateTask()
-  const retryMutation = useRetryAnalysis()
   // 登録が完了した課題(まだnullなら未登録=フォーム表示中)
   const [completedTask, setCompletedTask] = useState<Task | null>(null)
 
@@ -61,7 +60,7 @@ export function AnalysisReview(): JSX.Element {
             onClick={() => navigate('/')}
             className="rounded-full bg-primary px-5 py-2 text-sm font-medium text-white"
           >
-            ダッシュボードへ戻る
+            タスク一覧へ戻る
           </button>
         }
       />
@@ -69,55 +68,36 @@ export function AnalysisReview(): JSX.Element {
   }
 
   // 登録が完了していれば、フォームの代わりに完了画面を表示する
+  // (もぐた経由の登録なので、画像を促すヒント文は出さない)
   if (completedTask) {
     return (
-      <div className="mx-auto mt-10 max-w-md space-y-5 rounded-2xl border border-success/30 bg-success/5 p-8 text-center">
-        <CheckCircle2 className="mx-auto h-12 w-12 text-success" />
-        <div>
-          <p className="text-lg font-semibold text-text-base">課題を登録しました！</p>
-          <p className="mt-1 text-sm text-muted">「{completedTask.title}」を課題一覧に追加しました。</p>
-        </div>
-        <div className="flex flex-col items-center gap-1">
-          <CalendarSyncBadge sync={completedTask.calendarSync} />
-          {/* カレンダー連携だけ失敗した場合も、課題登録自体は成功として表示する(仕様通り) */}
-          {completedTask.calendarSync?.status === 'failed' && (
-            <p className="text-xs text-danger">{completedTask.calendarSync.error?.message}</p>
-          )}
-        </div>
-        <div className="flex justify-center gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="rounded-full px-5 py-2 text-sm text-muted transition hover:bg-background"
-          >
-            閉じる
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/tasks')}
-            className="rounded-full bg-primary px-5 py-2 text-sm font-medium text-white transition hover:opacity-90"
-          >
-            課題一覧を見る
-          </button>
-        </div>
-      </div>
+      <TaskRegisteredScreen
+        task={completedTask}
+        showHint={false}
+        onClose={() => navigate('/')}
+        onGoToList={() => navigate('/tasks')}
+      />
     )
   }
 
-  // フォームの「登録する」が押された時の処理
+  // フォームの「登録」が押された時の処理
   const handleSubmit = (values: TaskFormValues): void => {
     createTaskMutation.mutate(
       {
         title: values.title,
-        subject: values.subject || undefined,
         deadline: combineDeadline(values.deadlineDate, values.deadlineTime),
         submissionMethod: values.submissionMethod || undefined,
         description: values.description || undefined,
         sourceImageUrl: analysis.sourceImageUrl,
+        // 元画像の元々のファイル名(サーバー保存名はUUIDベースで意味を持たないため、
+        // 撮影/選択した時点のFileオブジェクトからここで拾っておく)
+        sourceImageName: pendingImage?.file.name,
         analysisId: analysis.id
       },
       {
         onSuccess: (task) => {
+          // もぐたへ「本当に登録が完了した」ことを伝え、お祝いの表情を再生させる
+          void window.mogulis.notifyMascotEvent('task-registered')
           // 完了状態に切り替え、待機中だった画像の情報もクリアしておく
           setCompletedTask(task)
           setPendingImage(null)
@@ -129,31 +109,24 @@ export function AnalysisReview(): JSX.Element {
     )
   }
 
-  // フォームの「もう一度解析」が押された時の処理
-  const handleRetryAnalysis = (): void => {
-    retryMutation.mutate(analysis.id, {
-      onSuccess: (updated) => {
-        // 新しい解析結果でストアを更新する。AnalysisReviewFormが自動的にフォームを作り直す
-        setCurrentAnalysis(updated)
-        showToast('もう一度解析しました。', 'success')
-      },
-      onError: () => {
-        showToast('再解析に失敗しました。', 'error')
-      }
-    })
+  // 「画像変更」ボタンが押された時の処理。この解析結果を破棄し、一覧へ戻る
+  const handleChangeImage = (): void => {
+    // 登録せずに離脱するので、完了の表情のままにせず通常表情へ戻す(登録できた旨は伝えない)
+    void window.mogulis.notifyMascotEvent('review-cancelled')
+    setCurrentAnalysis(null)
+    setPendingImage(null)
+    navigate('/tasks')
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold text-text-base">解析結果の確認</h1>
+    <div className="space-y-5">
+      <h1 className="text-2xl font-bold text-text-base">解析結果</h1>
       <AnalysisReviewForm
         analysis={analysis}
         defaultValues={mapAnalysisResultToFormValues(analysis.result)}
         isSubmitting={createTaskMutation.isPending}
-        isRetrying={retryMutation.isPending}
         onSubmit={handleSubmit}
-        onCancel={() => navigate('/')}
-        onRetryAnalysis={handleRetryAnalysis}
+        onChangeImage={handleChangeImage}
       />
     </div>
   )

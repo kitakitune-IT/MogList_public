@@ -4,7 +4,8 @@
  * 小さな共通コンポーネントです。
  *
  * このファイルの中でやっていること:
- * - 受け取った画像URL(src)を、枠付きのボックスの中に表示するだけ
+ * - 受け取った画像URL(src)を、registration.png通りの正方形に近い薄いグレーの
+ *   ボックスの中に表示する(画像は縦横比を保ったまま収める)
  */
 
 interface ImagePreviewProps {
@@ -14,8 +15,8 @@ interface ImagePreviewProps {
 
 export function ImagePreview({ src, alt = '元画像' }: ImagePreviewProps): JSX.Element {
   return (
-    <div className="overflow-hidden rounded-2xl border border-secondary/40 bg-surface">
-      <img src={src} alt={alt} className="max-h-72 w-full object-contain" />
+    <div className="flex h-80 items-center justify-center overflow-hidden rounded-xl bg-secondary/20">
+      <img src={src} alt={alt} className="h-full w-full object-contain" />
     </div>
   )
 }

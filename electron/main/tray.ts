@@ -1,17 +1,19 @@
 /**
  * このファイルは何をするファイルか:
  * OSのタスクトレイ(Windowsなら画面右下の通知領域)にアプリのアイコンを表示し、
- * そこから「管理画面を開く」「終了」ができるようにするファイルです。
+ * そこから「管理画面を開く」「もぐたを表示」「終了」ができるようにするファイルです。
  *
  * このファイルの中でやっていること:
  * - トレイアイコン用の画像を読み込む(もぐたの画像を32x32に縮小して使用)
- * - トレイアイコンを右クリックした時のメニュー(管理画面を開く/終了)を作る
- * - トレイアイコンを左クリックした時にメインウィンドウを開く
+ * - トレイアイコンを右クリックした時のメニュー(管理画面を開く/もぐたを表示/終了)を作る
+ * - トレイアイコンを左クリックした時、もぐたが隠れていれば表示し、
+ *   既に表示中ならメインウィンドウを開く
+ * - マスコットが「しまう」で隠された後、ここから再表示できるようにする
  */
 
 import { Menu, Tray, app, nativeImage } from 'electron'
 import path from 'node:path'
-import { createMainWindow, setQuitting } from './windows'
+import { createMainWindow, createMascotWindow, getMascotWindow, setQuitting } from './windows'
 
 // トレイは1つだけ作れば十分なので、モジュール外側の変数に保持しておく
 let tray: Tray | null = null
@@ -47,6 +49,10 @@ export function createTray(): Tray {
       label: '管理画面を開く',
       click: () => createMainWindow()
     },
+    {
+      label: 'もぐたを表示',
+      click: () => (getMascotWindow() ?? createMascotWindow()).show()
+    },
     { type: 'separator' },
     {
       label: '終了',
@@ -60,8 +66,16 @@ export function createTray(): Tray {
   ])
 
   tray.setContextMenu(menu)
-  // トレイアイコンを左クリックした時にもメインウィンドウを開けるようにする
-  tray.on('click', () => createMainWindow())
+  // トレイアイコンを左クリックした時、もぐたが「しまう」で隠れているなら優先して復元する。
+  // 既に表示中(=しまわれていない)なら、従来通りメインウィンドウを開く。
+  tray.on('click', () => {
+    const mascotWindow = getMascotWindow()
+    if (mascotWindow && !mascotWindow.isVisible()) {
+      mascotWindow.show()
+      return
+    }
+    createMainWindow()
+  })
 
   return tray
 }

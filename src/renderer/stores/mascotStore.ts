@@ -4,14 +4,22 @@
  * Zustandで管理するストアです。マスコットウィンドウのReactアプリだけで使われます。
  *
  * このファイルの中でやっていること:
- * - `MascotState`: idle(通常)/drag-over(ドラッグされている)/eating(食べている)/
- *   thinking(考え中)/success(成功)/error(失敗)の6状態を表す型
+ * - `MascotState`: idle(通常)/drag-over(ドラッグされている)/capturing(スクショの
+ *   範囲選択待ち)/eating(食べている)/thinking(実際にAI解析が処理中)/success(成功)/
+ *   error(失敗)の7状態を表す型
  * - `useMascotStore`: 現在の状態・メニュー開閉フラグと、それらを変更する関数を提供する
  */
 
 import { create } from 'zustand'
 
-export type MascotState = 'idle' | 'drag-over' | 'eating' | 'thinking' | 'success' | 'error'
+export type MascotState =
+  | 'idle'
+  | 'drag-over'
+  | 'capturing'
+  | 'eating'
+  | 'thinking'
+  | 'success'
+  | 'error'
 
 interface MascotStoreState {
   state: MascotState

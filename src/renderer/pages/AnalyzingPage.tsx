@@ -15,6 +15,8 @@
  *   `mutateAsync`に変更して確実性を高めている
  * - 画面がマウントされた時に自動で1回だけ解析を実行する(`startedRef`で二重実行を防止)
  * - 画像が届いていない/解析が失敗した/通信自体が失敗した、の3パターンでエラー表示を出す
+ * - 解析が一瞬(モックの遅延など)で終わっても、もぐたの「解析中」表情や
+ *   ローディング表示が一瞬でチラつかないよう、最低`MIN_ANALYSIS_MS`は表示され続けるようにする
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -22,9 +24,18 @@ import { useNavigate } from 'react-router-dom'
 import { ApiError } from '@shared/types/api'
 import { ErrorState } from '@renderer/components/feedback/ErrorState'
 import { LoadingState } from '@renderer/components/feedback/LoadingState'
+import { TaskErrorState } from '@renderer/components/feedback/TaskErrorState'
 import { useAnalyzeImage } from '@renderer/hooks/useAnalysis'
 import { useAnalysisStore } from '@renderer/stores/analysisStore'
 import { usePendingImageStore } from '@renderer/stores/pendingImageStore'
+
+// 解析処理の見た目上の最短表示時間(実際の応答がこれより速くても、この時間まで待つ)
+const MIN_ANALYSIS_MS = 2000
+
+/** 指定したミリ秒だけ待つ */
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 
 export function AnalyzingPage(): JSX.Element {
   const navigate = useNavigate()
@@ -55,10 +66,16 @@ export function AnalyzingPage(): JSX.Element {
     reset()
 
     try {
+      const startedAt = Date.now()
       const analysis = await mutateAsync(pendingImage.file)
+      // 応答が速すぎても、もぐたの「解析中」表情が一瞬でチラつかないよう
+      // 最低MIN_ANALYSIS_MSぶんは経過するまで待つ
+      const elapsedMs = Date.now() - startedAt
+      if (elapsedMs < MIN_ANALYSIS_MS) await delay(MIN_ANALYSIS_MS - elapsedMs)
       if (!mountedRef.current) return
 
       if (analysis.status !== 'completed' || !analysis.result) {
+        void window.mogulis.notifyMascotEvent('analyzing-failed')
         setAnalysisError(
           analysis.error
             ? new ApiError(analysis.error)
@@ -70,9 +87,11 @@ export function AnalyzingPage(): JSX.Element {
         return
       }
 
+      void window.mogulis.notifyMascotEvent('analyzing-done')
       setCurrentAnalysis(analysis)
       navigate(`/review/${analysis.id}`, { replace: true })
     } catch (error) {
+      void window.mogulis.notifyMascotEvent('analyzing-failed')
       if (mountedRef.current) setAnalysisError(toSafeAnalysisError(error))
     } finally {
       requestInFlightRef.current = false
@@ -110,27 +129,34 @@ export function AnalyzingPage(): JSX.Element {
     )
   }
 
-  // APIキー未設定は設定画面への導線を出す。それ以外は同じ画像で再試行できる。
+  // APIキー未設定は設定画面への導線を出す(汎用のErrorStateでコード別の案内を表示)。
+  // それ以外の解析失敗は、デザイン通りのエラー画面(TaskErrorState)を表示する
   if (analysisError) {
     const needsApiKey =
       analysisError.code === 'API_KEY_NOT_CONFIGURED' ||
       analysisError.code === 'API_KEY_INVALID'
+
+    if (needsApiKey) {
+      return (
+        <div className="mx-auto mt-16 max-w-md">
+          <ErrorState
+            error={analysisError}
+            onRetry={() => leaveAnalysis('/settings')}
+            retryLabel="設定画面へ移動"
+            onCancel={() => leaveAnalysis('/')}
+            cancelLabel="画像選択へ戻る"
+          />
+        </div>
+      )
+    }
+
     return (
-      <div className="mx-auto mt-16 max-w-md">
-        <ErrorState
-          error={analysisError}
-          onRetry={
-            needsApiKey
-              ? () => leaveAnalysis('/settings')
-              : () => {
-                  void runAnalysis()
-                }
-          }
-          retryLabel={needsApiKey ? '設定画面へ移動' : '同じ画像でもう一度試す'}
-          onCancel={() => leaveAnalysis('/')}
-          cancelLabel="画像選択へ戻る"
-        />
-      </div>
+      <TaskErrorState
+        onRetry={() => void runAnalysis()}
+        retryLabel="同じ画像でもう一度試す"
+        onCancel={() => leaveAnalysis('/')}
+        cancelLabel="画像選択へ戻る"
+      />
     )
   }
 

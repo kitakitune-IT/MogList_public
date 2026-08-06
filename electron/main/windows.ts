@@ -1,18 +1,20 @@
 /**
  * このファイルは何をするファイルか:
- * アプリが使う3種類のウィンドウ(①課題一覧などを表示する「メインウィンドウ」、
+ * アプリが使う4種類のウィンドウ(①課題一覧などを表示する「メインウィンドウ」、
  * ②デスクトップに常駐する「マスコット(もぐた)ウィンドウ」、
- * ③スクリーンショットの範囲選択に使う「オーバーレイウィンドウ」)を
+ * ③スクリーンショットの範囲選択に使う「オーバーレイウィンドウ」、
+ * ④撮影直後の画像を一時的に置いておく「スクショプレビューウィンドウ」)を
  * 作成・管理する関数をまとめたファイルです。
  *
  * このファイルの中でやっていること:
  * - 各ウィンドウの生成(サイズ・位置・透過/枠なし等の見た目設定)
  * - 開発時(Vite開発サーバー)と本番ビルド時でウィンドウが読み込むURLを切り替える
- * - ウィンドウの「×」ボタンを押しても本当には閉じず、隠すだけにする(トレイ常駐のため)
+ * - メイン/マスコットウィンドウの「×」ボタンを押しても本当には閉じず、隠すだけにする
+ *   (トレイ常駐のため)。プレビューウィンドウは一時的なものなので通常通り閉じる
  * - 現在生成済みのウィンドウを他のファイル(ipc.tsなど)から取得できるようにする
  */
 
-import { BrowserWindow, screen } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import path from 'node:path'
 import { MASCOT_WINDOW_SIZE } from '@shared/constants'
 
@@ -20,6 +22,7 @@ import { MASCOT_WINDOW_SIZE } from '@shared/constants'
 // モジュールの外側(グローバル)の変数として保持しておく
 let mainWindow: BrowserWindow | null = null
 let mascotWindow: BrowserWindow | null = null
+let screenshotPreviewWindow: BrowserWindow | null = null
 // true になったら「×」ボタンやウィンドウ閉じる操作で本当にウィンドウを閉じてよい、という合図
 let quitting = false
 
@@ -38,9 +41,23 @@ export function getMascotWindow(): BrowserWindow | null {
   return mascotWindow
 }
 
+/** 現在開いているスクショプレビューウィンドウを返す(無ければnull) */
+export function getScreenshotPreviewWindow(): BrowserWindow | null {
+  return screenshotPreviewWindow
+}
+
 /** preloadスクリプト(ビルド後のファイル)の絶対パスを組み立てる */
 function preloadPath(): string {
   return path.join(__dirname, '../preload/index.js')
+}
+
+/**
+ * アプリアイコン(タスクバー・ウィンドウ左上等に使われる)のファイルパスを組み立てる。
+ * `resources/`はビルドでハッシュ化されないため、開発時・ビルド後のどちらでも
+ * 同じ相対パスで見つかる(tray.tsのアイコン読み込みと同じ考え方)。
+ */
+function appIconPath(): string {
+  return path.join(app.getAppPath(), 'resources/icon.png')
 }
 
 /**
@@ -48,7 +65,7 @@ function preloadPath(): string {
  * 開発中はViteの開発サーバー(http://localhost:5173等)から読み込み、
  * 本番ビルド後はビルド済みのHTMLファイルをfile://で直接読み込む。
  */
-function rendererUrl(page: 'index' | 'mascot' | 'overlay'): string {
+function rendererUrl(page: 'index' | 'mascot' | 'overlay' | 'screenshotPreview'): string {
   const devServerUrl = process.env['ELECTRON_RENDERER_URL']
   if (devServerUrl) {
     return page === 'index' ? devServerUrl : `${devServerUrl}/${page}.html`
@@ -73,6 +90,7 @@ export function createMainWindow(): BrowserWindow {
     show: false, // 読み込みが終わってから表示することでチラつきを防ぐ
     backgroundColor: '#FFF9F2', // 読み込み中に見える背景色(アプリのテーマ色)
     autoHideMenuBar: true, // メニューバー(ファイル/編集など)を自動で隠す
+    icon: appIconPath(), // タスクバー・ウィンドウ左上に表示するアイコン
     webPreferences: {
       preload: preloadPath(),
       // セキュリティのため、レンダラー側からNode.js機能へ直接アクセスできないようにする
@@ -192,4 +210,57 @@ export function createOverlayWindow(): BrowserWindow {
   overlayWindow.loadURL(rendererUrl('overlay'))
 
   return overlayWindow
+}
+
+const SCREENSHOT_PREVIEW_SIZE = { width: 220, height: 190 } as const
+
+/**
+ * Small always-on-top window that holds a just-captured screenshot until the
+ * user drags it onto the mascot. Positioned just above the mascot window so
+ * the drag distance is short and the intent ("drag this onto もぐた") is obvious.
+ * (日本語訳: 撮影直後のスクリーンショットを、ユーザーがもぐたへドラッグするまで
+ *  保持しておく小さな常時最前面ウィンドウ。マスコットウィンドウのすぐ上に配置し、
+ *  ドラッグする距離を短くして「これをもぐたへドラッグする」という意図を伝わりやすくする)
+ * 既に開いていれば、古いものを閉じてから新しく作り直す(直前のスクショは破棄される)。
+ */
+export function createScreenshotPreviewWindow(filePath: string): BrowserWindow {
+  if (screenshotPreviewWindow && !screenshotPreviewWindow.isDestroyed()) {
+    screenshotPreviewWindow.close()
+  }
+
+  // マスコットウィンドウのすぐ上に配置する(無ければ画面右下を基準にする)
+  const mascot = mascotWindow
+  const primaryDisplay = screen.getPrimaryDisplay()
+  const { width: sw, x: ox, y: oy } = primaryDisplay.workArea
+  const [mascotX, mascotY] = mascot ? mascot.getPosition() : [ox + sw - MASCOT_WINDOW_SIZE.width - 24, oy]
+  const x = mascotX - (SCREENSHOT_PREVIEW_SIZE.width - MASCOT_WINDOW_SIZE.width) / 2
+  const y = mascotY - SCREENSHOT_PREVIEW_SIZE.height - 12
+
+  screenshotPreviewWindow = new BrowserWindow({
+    width: SCREENSHOT_PREVIEW_SIZE.width,
+    height: SCREENSHOT_PREVIEW_SIZE.height,
+    x: Math.round(x),
+    y: Math.round(y),
+    frame: false,
+    transparent: true,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    webPreferences: {
+      preload: preloadPath(),
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  })
+
+  screenshotPreviewWindow.setAlwaysOnTop(true, 'screen-saver')
+  const url = `${rendererUrl('screenshotPreview')}?filePath=${encodeURIComponent(filePath)}`
+  screenshotPreviewWindow.loadURL(url)
+
+  screenshotPreviewWindow.on('closed', () => {
+    screenshotPreviewWindow = null
+  })
+
+  return screenshotPreviewWindow
 }

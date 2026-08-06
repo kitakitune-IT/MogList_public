@@ -11,12 +11,15 @@
  * - `getRemainingDays`: 締切までの残り日数を計算する
  * - `formatRemainingLabel`: 「残り3日」「本日締切」「期限切れ」等の表示ラベルを組み立てる
  * - `isDeadlineToday` / `isDeadlineThisWeek`: 締切が今日か、今週(月曜始まり)かを判定する
+ * - `isDueSoon`: 締切まで24時間以内(過ぎている場合も含む)かどうかを判定する。
+ *   一覧画面のカードで炎アイコンを出す条件として使う(「期限切れ」とは別の軸)
  * - すべての関数は `now`(現在時刻)を引数で受け取れるようにしてあり、
  *   テストコードで「特定の日時を基準にした場合の挙動」を確認しやすくしている
  */
 
 import {
   differenceInCalendarDays,
+  differenceInHours,
   endOfWeek,
   isBefore,
   isSameDay,
@@ -83,4 +86,10 @@ export function isDeadlineThisWeek(deadline: string, now: Date = new Date()): bo
   const start = startOfWeek(now, { weekStartsOn: 1 })
   const end = endOfWeek(now, { weekStartsOn: 1 })
   return isWithinInterval(target, { start, end })
+}
+
+/** 未完了で、締切まで24時間以内(過ぎている場合も含む)かどうかを判定する */
+export function isDueSoon(task: Pick<Task, 'status' | 'deadline'>, now: Date = new Date()): boolean {
+  if (task.status === 'completed') return false
+  return differenceInHours(parseISO(task.deadline), now) <= 24
 }

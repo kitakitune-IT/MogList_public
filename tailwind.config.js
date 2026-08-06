@@ -19,7 +19,7 @@ export default {
     extend: {
       // アプリ全体のテーマカラー(仕様書の推奨カラーに準拠)
       colors: {
-        primary: '#8B6F47',
+        primary: '#D9721F',
         secondary: '#D9B892',
         surface: '#FFFFFF',
         background: '#FFF9F2',

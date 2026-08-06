@@ -25,6 +25,7 @@ const task: Task = {
   description: '説明',
   status: 'incomplete',
   sourceImageUrl: null,
+  sourceImageName: null,
   analysisId: null,
   confidence: null,
   calendarSync: { status: 'not_synced' },

@@ -126,6 +126,7 @@ export async function mockCreateTask(input: CreateTaskInput): Promise<Task> {
     description: input.description ?? null,
     status: 'incomplete',
     sourceImageUrl: input.sourceImageUrl ?? null,
+    sourceImageName: input.sourceImageName ?? null,
     analysisId: input.analysisId ?? null,
     confidence: null,
     calendarSync,

@@ -1,61 +1,53 @@
 /**
  * このファイルは何をするファイルか:
  * 解析結果確認画面(/review/:analysisId)の中心となる、フォーム部分のコンポーネントです。
- * AIの解析結果を初期値として、ユーザーが課題名・科目名・締切等を確認・修正できます。
+ * デザインモックアップ(registration.png)に合わせ、画像とすべての入力項目
+ * (タスク名/締切日/締切時間/提出方法/詳細)を1つの画面にまとめています
+ * (以前は確認→詳細入力の2画面に分けていましたが、解析結果が二重に表示されているように
+ *  見えてわかりにくいという指摘を受け、デザイン通りの1画面構成に統合しました)。
  *
  * このファイルの中でやっていること:
  * - React Hook Form(`useForm`)でフォームの状態管理を行い、Zodスキーマ(taskFormSchema)で
  *   入力値のバリデーションを行う
  * - 解析結果(defaultValues)が変わったら、`reset()` でフォームの内容を最新化する
  *   (「もう一度解析」で新しい結果が来た時に反映されるようにするため)
- * - 元画像プレビュー・全体精度・曖昧項目の警告・重複候補の警告を表示する
- * - 各入力欄の横に、その項目のAI解析精度(高/中/低)バッジを表示する
- * - 締切候補ボタンが押された時、フォームの日付・時刻欄を書き換える
- * - 登録ボタンのラベルを、フォームが編集されたかどうか(isDirty)で
- *   「登録する」/「修正して登録」に自動的に出し分ける
- * - 「キャンセル」「もう一度解析」「登録する」の3つのボタンを表示する
+ * - 左側に元画像プレビューと「画像変更」ボタン(押すと解析前の状態に戻り、
+ *   別の画像を選び直せる)を表示する
+ * - 右側にタスク名・締切日時・提出方法・詳細の入力欄を並べ、「登録」ボタンで確定する
  */
 
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Calendar, Clock } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import type { AssignmentAnalysis } from '@shared/types/api'
-import { splitDeadline } from '@renderer/lib/deadline'
 import { taskFormSchema, type TaskFormValues } from '@renderer/schemas/taskForm'
-import { AmbiguityNotice } from './AmbiguityNotice'
-import { ConfidenceIndicator } from './ConfidenceIndicator'
-import { DuplicateWarning } from './DuplicateWarning'
 import { ImagePreview } from './ImagePreview'
 
-// 入力欄(input/textarea)に共通で使うTailwindクラスを1つの変数にまとめておく
+// 入力欄(input/textarea)に共通で使うTailwindクラス。モックのオレンジ枠に合わせている
 const inputClass =
-  'w-full rounded-xl border border-secondary/50 bg-surface px-3 py-2 text-sm text-text-base focus:border-primary focus:outline-none'
+  'w-full rounded-xl border border-primary/70 bg-surface px-3 py-2 text-sm text-text-base focus:border-primary focus:outline-none'
 
 interface AnalysisReviewFormProps {
   analysis: AssignmentAnalysis
   defaultValues: TaskFormValues
   isSubmitting: boolean
-  isRetrying: boolean
   onSubmit: (values: TaskFormValues) => void
-  onCancel: () => void
-  onRetryAnalysis: () => void
+  onChangeImage: () => void
 }
 
 export function AnalysisReviewForm({
   analysis,
   defaultValues,
   isSubmitting,
-  isRetrying,
   onSubmit,
-  onCancel,
-  onRetryAnalysis
+  onChangeImage
 }: AnalysisReviewFormProps): JSX.Element {
   const {
-    register, // 各入力欄をフォームに登録するための関数
-    handleSubmit, // 送信時にバリデーションしてからonSubmitを呼ぶラッパー
-    reset, // フォームの値をまるごと初期化し直す関数
-    setValue, // 特定の項目だけ値を書き換える関数
-    formState: { errors, isDirty } // バリデーションエラーと、編集済みかどうかのフラグ
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors }
   } = useForm<TaskFormValues>({
     resolver: zodResolver(taskFormSchema),
     defaultValues
@@ -66,133 +58,68 @@ export function AnalysisReviewForm({
     reset(defaultValues)
   }, [defaultValues, reset])
 
-  const result = analysis.result
-
-  // 締切候補ボタンが押された時、日付・時刻の2つの欄を候補の値で上書きする
-  const handleSelectDeadlineCandidate = (isoDeadline: string): void => {
-    const { date, time } = splitDeadline(isoDeadline)
-    setValue('deadlineDate', date, { shouldDirty: true })
-    setValue('deadlineTime', time, { shouldDirty: true })
-  }
-
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-      <div className="grid gap-6 md:grid-cols-[280px_1fr]">
-        <div className="space-y-4">
-          {/* 元になったスクリーンショット画像のプレビュー */}
-          <ImagePreview src={analysis.sourceImageUrl} />
-          {result && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted">総合精度</span>
-              <ConfidenceIndicator level={result.overallConfidence} />
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-4">
-          {/* AIが自信を持てなかった項目の警告(無ければ何も表示されない) */}
-          {result && (
-            <AmbiguityNotice
-              ambiguousFields={result.ambiguousFields}
-              deadlineCandidates={result.deadlineCandidates}
-              onSelectDeadlineCandidate={handleSelectDeadlineCandidate}
-            />
-          )}
-          {/* 重複しそうな既存課題の警告(無ければ何も表示されない) */}
-          {result && result.duplicateCandidates.length > 0 && (
-            <DuplicateWarning candidates={result.duplicateCandidates} />
-          )}
-
-          <div>
-            <label className="mb-1 flex items-center justify-between text-sm font-medium text-text-base">
-              課題名
-              {result && <ConfidenceIndicator level={result.fieldConfidence.title} />}
-            </label>
-            <input
-              {...register('title')}
-              className={inputClass}
-              placeholder="例: 第5回レポート"
-            />
-            {errors.title && <p className="mt-1 text-xs text-danger">{errors.title.message}</p>}
-          </div>
-
-          <div>
-            <label className="mb-1 flex items-center justify-between text-sm font-medium text-text-base">
-              科目名
-              {result && <ConfidenceIndicator level={result.fieldConfidence.subject} />}
-            </label>
-            <input {...register('subject')} className={inputClass} />
-            {errors.subject && <p className="mt-1 text-xs text-danger">{errors.subject.message}</p>}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 flex items-center justify-between text-sm font-medium text-text-base">
-                提出期限（日付）
-                {result && <ConfidenceIndicator level={result.fieldConfidence.deadline} />}
-              </label>
-              <input type="date" {...register('deadlineDate')} className={inputClass} />
-              {errors.deadlineDate && (
-                <p className="mt-1 text-xs text-danger">{errors.deadlineDate.message}</p>
-              )}
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-text-base">時刻</label>
-              <input type="time" {...register('deadlineTime')} className={inputClass} />
-              {errors.deadlineTime && (
-                <p className="mt-1 text-xs text-danger">{errors.deadlineTime.message}</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 flex items-center justify-between text-sm font-medium text-text-base">
-              提出方法
-              {result && <ConfidenceIndicator level={result.fieldConfidence.submissionMethod} />}
-            </label>
-            <input {...register('submissionMethod')} className={inputClass} />
-            {errors.submissionMethod && (
-              <p className="mt-1 text-xs text-danger">{errors.submissionMethod.message}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1 flex items-center justify-between text-sm font-medium text-text-base">
-              説明
-              {result && <ConfidenceIndicator level={result.fieldConfidence.description} />}
-            </label>
-            <textarea {...register('description')} rows={4} className={inputClass} />
-            {errors.description && (
-              <p className="mt-1 text-xs text-danger">{errors.description.message}</p>
-            )}
-          </div>
-        </div>
+    <form onSubmit={handleSubmit(onSubmit)} className="grid gap-8 md:grid-cols-[320px_1fr]">
+      <div className="space-y-4">
+        <ImagePreview src={analysis.sourceImageUrl} />
+        <button
+          type="button"
+          onClick={onChangeImage}
+          className="w-full rounded-xl bg-primary py-2.5 text-sm font-medium text-white transition hover:opacity-90"
+        >
+          画像変更
+        </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-secondary/30 pt-4">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-full px-5 py-2 text-sm text-muted transition hover:bg-background"
-        >
-          キャンセル
-        </button>
-        <button
-          type="button"
-          onClick={onRetryAnalysis}
-          disabled={isRetrying}
-          className="rounded-full border border-primary px-5 py-2 text-sm font-medium text-primary transition hover:bg-primary/5 disabled:opacity-50"
-        >
-          {isRetrying ? '再解析中…' : 'もう一度解析'}
-        </button>
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="rounded-full bg-primary px-6 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
-        >
-          {/* フォームが編集されているかどうかでボタンの文言を変える */}
-          {isSubmitting ? '登録中…' : isDirty ? '修正して登録' : '登録する'}
-        </button>
+      <div className="space-y-5">
+        <div>
+          <label className="mb-1 block text-sm font-medium text-text-base">タスク名</label>
+          <input {...register('title')} className={inputClass} placeholder="例: 第5回レポート" />
+          {errors.title && <p className="mt-1 text-xs text-danger">{errors.title.message}</p>}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-text-base">締切日</label>
+            <div className="relative">
+              <input type="date" {...register('deadlineDate')} className={`${inputClass} pr-9`} />
+              <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+            </div>
+            {errors.deadlineDate && <p className="mt-1 text-xs text-danger">{errors.deadlineDate.message}</p>}
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-text-base">締切時間</label>
+            <div className="relative">
+              <input type="time" {...register('deadlineTime')} className={`${inputClass} pr-9`} />
+              <Clock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+            </div>
+            {errors.deadlineTime && <p className="mt-1 text-xs text-danger">{errors.deadlineTime.message}</p>}
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium text-text-base">提出方法</label>
+          <input {...register('submissionMethod')} className={inputClass} placeholder="例: teamsにPDFを提出" />
+          {errors.submissionMethod && (
+            <p className="mt-1 text-xs text-danger">{errors.submissionMethod.message}</p>
+          )}
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium text-text-base">詳細</label>
+          <textarea {...register('description')} rows={5} className={inputClass} />
+          {errors.description && <p className="mt-1 text-xs text-danger">{errors.description.message}</p>}
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="rounded-full bg-primary px-8 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+          >
+            {isSubmitting ? '登録中…' : '登録'}
+          </button>
+        </div>
       </div>
     </form>
   )

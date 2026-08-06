@@ -50,6 +50,7 @@ export const taskSchema = z
     description: z.string().max(2000).nullable(),
     status: z.enum(['incomplete', 'completed']),
     sourceImageUrl: z.string().min(1).nullable(),
+    sourceImageName: z.string().min(1).nullable(),
     analysisId: z.string().min(1).nullable(),
     confidence: z.enum(['high', 'medium', 'low']).nullable(),
     calendarSync: z
@@ -82,6 +83,7 @@ export const createTaskSchema = z
     submissionMethod: optionalText(200).optional(),
     description: optionalText(2000).optional(),
     sourceImageUrl: z.string().min(1).optional(),
+    sourceImageName: z.string().min(1).optional(),
     analysisId: z.string().min(1).optional()
   })
   .strict()
@@ -94,6 +96,7 @@ export const updateTaskSchema = z
     submissionMethod: optionalText(200).nullable().optional(),
     description: optionalText(2000).nullable().optional(),
     sourceImageUrl: z.string().min(1).nullable().optional(),
+    sourceImageName: z.string().min(1).nullable().optional(),
     analysisId: z.string().min(1).nullable().optional()
   })
   .strict()

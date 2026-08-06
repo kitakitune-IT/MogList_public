@@ -11,9 +11,9 @@
  *   出力されてしまうと、Electronのpreloadローダーが読み込めず`window.mogulis`が
  *   undefinedになってしまう不具合があったため、明示的にCJS形式(.js)で
  *   出力するよう指定している
- * - `renderer`: 3つのウィンドウ(index.html/mascot.html/overlay.html)を
- *   それぞれ別のページとしてビルドする。`@renderer`や`@shared`という
- *   インポート時の別名(エイリアス)もここで定義している
+ * - `renderer`: 4つのウィンドウ(index.html/mascot.html/overlay.html/
+ *   screenshotPreview.html)をそれぞれ別のページとしてビルドする。
+ *   `@renderer`や`@shared`というインポート時の別名(エイリアス)もここで定義している
  */
 
 import { resolve } from 'path'
@@ -75,12 +75,13 @@ export default defineConfig({
     plugins: [react()],
     build: {
       rollupOptions: {
-        // 3つのウィンドウ(メイン/マスコット/範囲選択オーバーレイ)を、
+        // 4つのウィンドウ(メイン/マスコット/範囲選択オーバーレイ/スクショプレビュー)を、
         // それぞれ独立したページとしてビルドする
         input: {
           index: resolve('src/renderer/index.html'),
           mascot: resolve('src/renderer/mascot.html'),
-          overlay: resolve('src/renderer/overlay.html')
+          overlay: resolve('src/renderer/overlay.html'),
+          screenshotPreview: resolve('src/renderer/screenshotPreview.html')
         }
       }
     }

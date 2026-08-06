@@ -1,6 +1,6 @@
 /**
  * このファイルは何をするファイルか:
- * メインウィンドウ(課題一覧・ダッシュボードなどを表示するウィンドウ)の
+ * メインウィンドウ(課題一覧を表示するウィンドウ)の
  * Reactアプリ全体のルート(一番外側)のコンポーネントです。
  * ここで「どのURLパスにどの画面を表示するか」のルーティングを定義しています。
  *
@@ -10,17 +10,18 @@
  * - HashRouter: URLの#以降でルーティングするReact Router(Electronのfile://環境でも安全に動く)
  * - NavigateListener / PendingImageListener: メインプロセスからの指示(画面遷移・画像受け渡し)
  *   を監視する、見た目を持たないコンポーネント
- * - Routes: ダッシュボード・課題・解析・設定画面へのルートを定義する
+ * - Routes: 課題一覧・課題詳細・課題新規登録・解析・設定画面へのルートを定義する
+ *   (デザインモックアップに合わせ、専用のダッシュボード画面は廃止し `/tasks` に一本化した)
  */
 
 import { QueryClientProvider } from '@tanstack/react-query'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@renderer/components/app/AppShell'
 import { ToastProvider } from '@renderer/components/feedback/ToastProvider'
 import { AnalysisReview } from '@renderer/pages/AnalysisReview'
 import { AnalyzingPage } from '@renderer/pages/AnalyzingPage'
-import { Dashboard } from '@renderer/pages/Dashboard'
 import { SettingsPage } from '@renderer/pages/SettingsPage'
+import { TaskCreatePage } from '@renderer/pages/TaskCreatePage'
 import { TaskDetail } from '@renderer/pages/TaskDetail'
 import { TaskListPage } from '@renderer/pages/TaskListPage'
 import { NavigateListener } from './NavigateListener'
@@ -42,8 +43,9 @@ export function App(): JSX.Element {
           {/* サイドバー+トップバー+本文、という共通レイアウト */}
           <AppShell>
             <Routes>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="/" element={<Navigate to="/tasks?filter=all" replace />} />
               <Route path="/tasks" element={<TaskListPage />} />
+              <Route path="/tasks/new" element={<TaskCreatePage />} />
               <Route path="/tasks/:taskId" element={<TaskDetail />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/analyzing" element={<AnalyzingPage />} />

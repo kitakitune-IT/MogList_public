@@ -15,6 +15,16 @@
  *   オーバーレイウィンドウでユーザーに範囲選択させ、選んだ範囲だけを切り出して保存する
  * - レンダラーがfile://のURLを直接fetchできない制約があるため、
  *   ファイルの中身をIPC経由で読み出す `mogulis:read-file` を提供する
+ * - メインウィンドウ側の実際の進行状況(解析完了/失敗、タスク登録完了)を
+ *   もぐたへ中継する(`mogulis:notify-mascot-event`)。これにより、もぐたの表情が
+ *   「画像を渡した瞬間」ではなく「本当に解析・登録が完了したタイミング」で切り替わる
+ * - 撮影したスクリーンショットをすぐには解析せず、プレビューウィンドウに表示して
+ *   ユーザー自身の手でもぐたへドラッグ&ドロップしてもらう。ElectronのOSネイティブ
+ *   ファイルドラッグ(`webContents.startDrag`)は別ウィンドウ間だとメインプロセスを
+ *   ドラッグ終了までブロックしてしまい、描画が乱れたりドロップが検知できなかったり
+ *   する問題があったため、代わりにプレビューウィンドウ自体をマウスに追従させて実際に
+ *   動かし(もぐた自身のドラッグ移動と同じ仕組み)、マウスを離した位置がもぐたの
+ *   ウィンドウと重なっていれば「ドロップされた」とみなす方式にしている
  */
 
 import { app, desktopCapturer, ipcMain, Notification, screen } from 'electron'
@@ -25,7 +35,9 @@ import {
   createMainWindow,
   createMascotWindow,
   createOverlayWindow,
-  getMascotWindow
+  createScreenshotPreviewWindow,
+  getMascotWindow,
+  getScreenshotPreviewWindow
 } from './windows'
 
 /**
@@ -143,6 +155,76 @@ export function registerIpcHandlers(): void {
     // Node.jsのBufferをブラウザ側で扱えるArrayBufferへ変換して返す
     return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
   })
+
+  // メインウィンドウ(解析中/解析結果確認画面)から、実際の進行状況をもぐたへ中継する
+  ipcMain.handle('mogulis:notify-mascot-event', async (_event, mascotEvent: string) => {
+    getMascotWindow()?.webContents.send('mogulis:mascot-event', mascotEvent)
+  })
+
+  // 撮影したスクリーンショットを、もぐたの近くに小さなプレビューウィンドウとして表示する
+  ipcMain.handle('mogulis:show-screenshot-preview', async (_event, filePath: string) => {
+    createScreenshotPreviewWindow(filePath)
+  })
+
+  // プレビューウィンドウの「×」で閉じる
+  ipcMain.handle('mogulis:close-screenshot-preview', async () => {
+    getScreenshotPreviewWindow()?.close()
+  })
+
+  // プレビューウィンドウの現在位置を返す(ドラッグ開始時の基準座標として使う)
+  ipcMain.handle('mogulis:get-screenshot-preview-position', async () => {
+    const [x, y] = getScreenshotPreviewWindow()?.getPosition() ?? [0, 0]
+    return { x, y }
+  })
+
+  // プレビューウィンドウをマウスに追従させて、実際に動かす
+  ipcMain.handle(
+    'mogulis:move-screenshot-preview',
+    async (_event, position: { x: number; y: number }) => {
+      getScreenshotPreviewWindow()?.setPosition(Math.round(position.x), Math.round(position.y))
+    }
+  )
+
+  // プレビューウィンドウのドラッグが終わった(マウスを離した)時の処理。
+  // 現在位置がもぐたウィンドウと重なっていれば「食べさせた」とみなし、
+  // その画像をメインウィンドウへ引き渡して解析を開始する。重なっていなければ
+  // 何もしない(プレビューはそのままの位置に残り、もう一度ドラッグし直せる)。
+  ipcMain.handle('mogulis:end-screenshot-preview-drag', async (_event, filePath: string) => {
+    const previewWindow = getScreenshotPreviewWindow()
+    const mascotWindow = getMascotWindow()
+    if (!previewWindow || previewWindow.isDestroyed() || !mascotWindow) {
+      return { dropped: false }
+    }
+
+    const dropped = rectsOverlap(previewWindow.getBounds(), mascotWindow.getBounds())
+    if (!dropped) return { dropped: false }
+
+    previewWindow.close()
+    const payload: PendingImagePayload = {
+      fileUrl: toFileUrl(filePath),
+      filePath,
+      fileName: path.basename(filePath),
+      mimeType: 'image/png'
+    }
+    sendToMainWindowWhenReady('mogulis:pending-image', payload)
+    // もぐたウィンドウへ「食べ終わった」ことを伝え、食べる演出を再生させる
+    mascotWindow.webContents.send('mogulis:screenshot-eaten')
+    return { dropped: true }
+  })
+
+  // プレビューウィンドウが実際にドラッグされている間、もぐた側へ伝える。
+  // もぐたはこれを受けて「ホバー時」の表情に切り替える(=近づいてきたことに気づく)
+  ipcMain.handle('mogulis:set-screenshot-dragging', async (_event, dragging: boolean) => {
+    getMascotWindow()?.webContents.send('mogulis:screenshot-dragging', dragging)
+  })
+}
+
+/** 2つの矩形(ウィンドウの位置とサイズ)が少しでも重なっているかを判定する */
+function rectsOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number }
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
 
 /**

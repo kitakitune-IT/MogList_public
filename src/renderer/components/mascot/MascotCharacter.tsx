@@ -5,8 +5,10 @@
  *
  * このファイルの中でやっていること:
  * - 状態ごとに適用するTailwindのアニメーションクラス名を対応表として定義する
- * - 対応する画像(assets/mascot/index.tsから取得)を表示する
- * - マウスダウンイベントを親コンポーネントへそのまま伝える(クリック/ドラッグ判定は親が行う)
+ * - 表示する画像は基本的に`imageSrc`(親が計算した、タスク状況込みの画像)を使う。
+ *   指定が無ければ`assets/mascot/index.ts`の状態別デフォルト画像にフォールバックする
+ * - マウスダウン/ホバーイベントを親コンポーネントへそのまま伝える
+ *   (クリック/ドラッグ判定・ホバー状態の管理は親が行う)
  */
 
 import type { MouseEvent } from 'react'
@@ -17,28 +19,40 @@ import type { MascotState } from '@renderer/stores/mascotStore'
 const STATE_ANIMATION_CLASS: Record<MascotState, string> = {
   idle: 'animate-mascot-idle', // ゆっくり上下に動く
   'drag-over': 'scale-110', // 画像がドラッグされてきたら少し拡大する
+  capturing: 'animate-mascot-thinking', // スクショの範囲選択待ち。薄く点滅させる
   eating: 'animate-mascot-eating', // もぐもぐ動く
-  thinking: 'animate-mascot-thinking', // 薄く点滅して「考え中」を表現する
+  thinking: 'animate-mascot-thinking', // 薄く点滅して「解析中」を表現する
   success: 'animate-mascot-success', // 嬉しそうに揺れる
   error: 'animate-mascot-error' // 左右に小刻みに揺れる(困った表現)
 }
 
 interface MascotCharacterProps {
   state: MascotState
+  imageSrc?: string
   onMouseDown?: (event: MouseEvent) => void
+  onMouseEnter?: () => void
+  onMouseLeave?: () => void
 }
 
-export function MascotCharacter({ state, onMouseDown }: MascotCharacterProps): JSX.Element {
+export function MascotCharacter({
+  state,
+  imageSrc,
+  onMouseDown,
+  onMouseEnter,
+  onMouseLeave
+}: MascotCharacterProps): JSX.Element {
   return (
     <div
       role="button"
       tabIndex={0}
       aria-label="もぐた"
       onMouseDown={onMouseDown}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       className={`h-full w-full origin-bottom cursor-pointer select-none transition-transform duration-200 ${STATE_ANIMATION_CLASS[state]}`}
     >
       <img
-        src={MASCOT_IMAGES[state]}
+        src={imageSrc ?? MASCOT_IMAGES[state]}
         alt="もぐた"
         draggable={false}
         className="h-full w-full object-contain drop-shadow-lg"

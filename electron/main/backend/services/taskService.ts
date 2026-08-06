@@ -24,6 +24,7 @@ export class TaskService {
       description: input.description ?? null,
       status: 'incomplete',
       sourceImageUrl: input.sourceImageUrl ?? null,
+      sourceImageName: input.sourceImageName ?? null,
       analysisId: input.analysisId ?? null,
       confidence: null,
       calendarSync: { status: 'not_synced' },
@@ -117,6 +118,7 @@ const updateableFields: readonly (keyof UpdateTaskInput)[] = [
   'submissionMethod',
   'description',
   'sourceImageUrl',
+  'sourceImageName',
   'analysisId'
 ]
 

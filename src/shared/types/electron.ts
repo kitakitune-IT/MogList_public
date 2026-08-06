@@ -83,7 +83,76 @@ export interface MoguLisDesktopAPI {
    *  画像情報を返す。キャンセルされた場合はnullを返す)
    */
   captureScreenRegion(): Promise<ScreenCaptureResult | null>
+  /**
+   * Shows a small always-on-top preview window near the mascot, holding a
+   * just-captured screenshot until the user drags it onto もぐた themselves.
+   * (日本語訳: 撮影直後のスクリーンショットを、ユーザー自身がもぐたへドラッグする
+   *  まで保持しておく、もぐたの近くに表示される小さな常時最前面ウィンドウを開く)
+   */
+  showScreenshotPreview(filePath: string): Promise<void>
+  /** Closes the screenshot preview window opened by showScreenshotPreview. */
+  // (showScreenshotPreviewで開いたプレビューウィンドウを閉じる)
+  closeScreenshotPreview(): Promise<void>
+  /** Returns the screenshot preview window's current position (drag origin). */
+  // (プレビューウィンドウの現在位置を返す。ドラッグ開始時の基準座標として使う)
+  getScreenshotPreviewPosition(): Promise<{ x: number; y: number }>
+  /**
+   * Moves the screenshot preview window to follow the mouse during a drag.
+   * (日本語訳: ドラッグ中、プレビューウィンドウをマウスに追従させて動かす)
+   */
+  moveScreenshotPreview(position: { x: number; y: number }): Promise<void>
+  /**
+   * Ends the drag (mouse released). If the preview window's current position
+   * overlaps the mascot window, the image is handed off for analysis and
+   * `{ dropped: true }` is returned; otherwise `{ dropped: false }` and the
+   * preview stays where it was released.
+   * (日本語訳: ドラッグを終える(マウスを離す)。プレビューウィンドウの現在位置が
+   *  もぐたウィンドウと重なっていれば、画像を解析へ引き渡し`{dropped: true}`を返す。
+   *  重なっていなければ`{dropped: false}`を返し、プレビューはその位置に残る)
+   */
+  endScreenshotPreviewDrag(filePath: string): Promise<{ dropped: boolean }>
+  /**
+   * Reports whether the preview window is currently being dragged, so the
+   * mascot can react (switch to its hover face) while the screenshot is
+   * being carried toward it.
+   * (日本語訳: プレビューウィンドウが現在ドラッグ中かどうかを伝える。
+   *  これにより、スクショがもぐたへ近づいている間、もぐたがホバー時の表情に
+   *  反応できるようになる)
+   */
+  setScreenshotDragging(dragging: boolean): Promise<void>
+  /** Subscribes to screenshot-preview drag state changes. Returns an unsubscribe fn. */
+  // (プレビューのドラッグ状態の変化を購読する。戻り値の関数で購読解除できる)
+  onScreenshotDragging(callback: (dragging: boolean) => void): () => void
+  /**
+   * Subscribes to the moment a dragged screenshot is successfully dropped
+   * onto the mascot, so it can play the "eating" animation. Returns an
+   * unsubscribe fn.
+   * (日本語訳: ドラッグされたスクショがもぐたへ実際にドロップされた瞬間を購読し、
+   *  「食べる」演出を再生できるようにする。戻り値の関数で購読解除できる)
+   */
+  onScreenshotEaten(callback: () => void): () => void
+  /**
+   * Sends a real lifecycle event from the main window (analysis finished,
+   * analysis failed, task registered) to the mascot so its expression can
+   * follow the actual progress instead of just the moment the file was
+   * handed off.
+   * (日本語訳: メインウィンドウから、実際のライフサイクルイベント
+   *  (解析完了/解析失敗/タスク登録完了)をもぐたへ送る。これにより、もぐたの表情が
+   *  「ファイルを渡した瞬間」だけでなく、本当の進行状況に追従できるようになる)
+   */
+  notifyMascotEvent(mascotEvent: MascotNotificationEvent): Promise<void>
+  /** Subscribes to lifecycle events forwarded to the mascot window. Returns an unsubscribe fn. */
+  // (もぐたウィンドウへ中継されたライフサイクルイベントを購読する。戻り値の関数で購読解除できる)
+  onMascotEvent(callback: (mascotEvent: MascotNotificationEvent) => void): () => void
 }
+
+/** Real progress events the main window reports back to the mascot. */
+// (日本語訳: メインウィンドウがもぐたへ報告する、実際の進行イベント)
+export type MascotNotificationEvent =
+  | 'analyzing-done'
+  | 'analyzing-failed'
+  | 'task-registered'
+  | 'review-cancelled'
 
 // 範囲選択で選ばれた矩形領域(左上座標+幅+高さ)の型
 export interface OverlaySelectionRect {

@@ -39,6 +39,7 @@ const task: Task = {
   description: null,
   status: 'incomplete',
   sourceImageUrl: null,
+  sourceImageName: null,
   analysisId: null,
   confidence: null,
   calendarSync: { status: 'not_synced' },
