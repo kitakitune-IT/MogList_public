@@ -84,6 +84,11 @@ export function matchesMockTaskFilter(task: Task, filter: NonNullable<TaskListQu
       return task.status === 'completed'
     case 'overdue':
       return isTaskOverdue(task.deadline, task.status)
+    case 'dueSoon':
+      return (
+        task.status === 'incomplete' &&
+        new Date(task.deadline).getTime() < Date.now() + 24 * 60 * 60 * 1000
+      )
     case 'today':
       return task.status === 'incomplete' && isDeadlineToday(task.deadline)
     case 'thisWeek':

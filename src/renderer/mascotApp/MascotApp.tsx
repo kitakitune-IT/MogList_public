@@ -116,7 +116,11 @@ export function MascotApp(): JSX.Element {
   //  届くまでそのままにしておく)
   useEffect(() => {
     const unsubscribe = window.mogulis.onMascotEvent((mascotEvent) => {
-      if (mascotEvent === 'analyzing-done') {
+      if (mascotEvent === 'analyzing-started') {
+        // ダッシュボード側で画像を選んだ場合は「食べる」演出を経由しないため、
+        // ここで直接「考え中」の表情に切り替える
+        setState('thinking')
+      } else if (mascotEvent === 'analyzing-done') {
         setState('success')
       } else if (mascotEvent === 'analyzing-failed') {
         showBubble('解析に失敗しちゃった…')

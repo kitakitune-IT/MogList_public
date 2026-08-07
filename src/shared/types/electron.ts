@@ -149,10 +149,12 @@ export interface MoguLisDesktopAPI {
 /** Real progress events the main window reports back to the mascot. */
 // (日本語訳: メインウィンドウがもぐたへ報告する、実際の進行イベント)
 export type MascotNotificationEvent =
+  | 'analyzing-started'
   | 'analyzing-done'
   | 'analyzing-failed'
   | 'task-registered'
   | 'review-cancelled'
+  | 'tasks-updated'
 
 // 範囲選択で選ばれた矩形領域(左上座標+幅+高さ)の型
 export interface OverlaySelectionRect {

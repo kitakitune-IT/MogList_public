@@ -54,6 +54,7 @@ export function Sidebar(): JSX.Element {
     incomplete: undefined,
     completed: completedCount,
     overdue: overdueCount,
+    dueSoon: undefined,
     thisWeek: undefined
   }
 

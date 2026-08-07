@@ -14,6 +14,7 @@
 
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { CreateTaskInput, TaskStatus, UpdateTaskInput } from '@shared/types/api'
+import { notifyMascotEventSafely } from '@renderer/lib/notifyMascotEventSafely'
 import {
   createTask,
   deleteTask,
@@ -30,6 +31,8 @@ export function useCreateTask() {
     onSuccess: async () => {
       // 作成が成功したら、課題一覧のキャッシュを古いものとしてマークし、再取得させる
       await invalidateTaskLists(queryClient)
+      // もぐたの表情(タスク数に応じたtier)を、次のポーリングを待たず即座に更新させる
+      notifyMascotEventSafely('tasks-updated')
     }
   })
 }
@@ -54,6 +57,7 @@ export function useDeleteTask() {
     onSuccess: async (_data, taskId) => {
       queryClient.removeQueries({ queryKey: queryKeys.task(taskId), exact: true })
       await invalidateTaskLists(queryClient)
+      notifyMascotEventSafely('tasks-updated')
     }
   })
 }
@@ -68,6 +72,8 @@ export function useUpdateTaskStatus() {
       // 詳細を即時更新し、条件ごとの一覧だけを再取得する
       queryClient.setQueryData(queryKeys.task(variables.taskId), task)
       await invalidateTaskLists(queryClient)
+      // 完了/未完了の切り替えでタスク数が変わるため、もぐたの表情を即座に更新させる
+      notifyMascotEventSafely('tasks-updated')
     }
   })
 }
