@@ -1,6 +1,13 @@
 import type { Task } from '@shared/types/api'
-import { AtomicJsonStore } from '../storage/atomicJsonStore'
-import { taskFileSchema, type TaskFile } from '../schemas/taskSchema'
+import {
+  AtomicJsonStore,
+  type AtomicJsonStoreRecoveryNotice
+} from '../storage/atomicJsonStore'
+import { migrateTaskFile, taskFileSchema, type TaskFile } from '../schemas/taskSchema'
+
+export interface TaskRepositoryOptions {
+  onRecovered?: (notice: AtomicJsonStoreRecoveryNotice) => void
+}
 
 export class TaskRepository {
   private readonly store: AtomicJsonStore<TaskFile>
@@ -8,8 +15,16 @@ export class TaskRepository {
   private initializePromise: Promise<void> | null = null
   private mutationQueue: Promise<void> = Promise.resolve()
 
-  constructor(filePath: string) {
-    this.store = new AtomicJsonStore(filePath, taskFileSchema, () => ({ version: 1, tasks: [] }))
+  constructor(filePath: string, options: TaskRepositoryOptions = {}) {
+    this.store = new AtomicJsonStore(
+      filePath,
+      taskFileSchema,
+      () => ({ version: 2, tasks: [] }),
+      {
+        migrate: migrateTaskFile,
+        recovery: { dataType: 'tasks', onRecovered: options.onRecovered }
+      }
+    )
   }
 
   initialize(): Promise<void> {
@@ -74,7 +89,7 @@ export class TaskRepository {
         result = outcome.result
         if (outcome.persist === false) return
 
-        await this.store.write({ version: 1, tasks: outcome.tasks })
+        await this.store.write({ version: 2, tasks: outcome.tasks })
         this.tasks = structuredClone(outcome.tasks)
       })
 

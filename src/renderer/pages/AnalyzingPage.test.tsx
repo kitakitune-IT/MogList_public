@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   reset: vi.fn(),
   setCurrentAnalysis: vi.fn(),
   setPendingImage: vi.fn(),
+  notifyMascotEvent: vi.fn(),
+  delay: vi.fn(),
   pendingImage: null as { file: File; previewUrl: string } | null
 }))
 
@@ -35,7 +37,9 @@ vi.mock('@renderer/hooks/useAnalysis', () => ({
   useAnalyzeImage: () => ({ mutateAsync: state.mutate, reset: state.reset })
 }))
 
-import { AnalyzingPage } from './AnalyzingPage'
+vi.mock('@renderer/lib/delay', () => ({ delay: state.delay }))
+
+import { AnalyzingPage, MIN_ANALYSIS_MS } from './AnalyzingPage'
 
 const completed: AssignmentAnalysis = {
   id: 'e767515c-e805-4654-a844-c2c9e94ee8d8', status: 'completed',
@@ -50,20 +54,84 @@ const completed: AssignmentAnalysis = {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  vi.restoreAllMocks()
+  state.navigate.mockReset()
+  state.mutate.mockReset()
+  state.reset.mockReset()
+  state.setCurrentAnalysis.mockReset()
+  state.setPendingImage.mockReset()
+  state.notifyMascotEvent.mockReset().mockResolvedValue(undefined)
+  state.delay.mockReset().mockResolvedValue(undefined)
   state.pendingImage = {
     file: new File(['image'], 'assignment.png', { type: 'image/png' }),
     previewUrl: 'blob:test-image'
   }
+  Object.defineProperty(window, 'mogulis', {
+    configurable: true,
+    writable: true,
+    value: { notifyMascotEvent: state.notifyMascotEvent } as unknown as Window['mogulis']
+  })
 })
 
 describe('AnalyzingPage', () => {
   it('stores a successful analysis and navigates to the existing review screen', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000)
     state.mutate.mockResolvedValue(completed)
     render(<AnalyzingPage />)
     expect(screen.getByText('もぐもぐ解析中…')).toBeInTheDocument()
     await waitFor(() => expect(state.setCurrentAnalysis).toHaveBeenCalledWith(completed))
     expect(state.navigate).toHaveBeenCalledWith(`/review/${completed.id}`, { replace: true })
+    expect(state.delay).toHaveBeenCalledWith(MIN_ANALYSIS_MS)
+    expect(state.notifyMascotEvent).toHaveBeenCalledWith('analyzing-done')
+
+    const storedOrder = state.setCurrentAnalysis.mock.invocationCallOrder.at(-1)!
+    const navigateOrder = state.navigate.mock.invocationCallOrder.at(-1)!
+    const notificationOrder = state.notifyMascotEvent.mock.invocationCallOrder.at(-1)!
+    expect(storedOrder).toBeLessThan(navigateOrder)
+    expect(navigateOrder).toBeLessThan(notificationOrder)
+  })
+
+  it('navigates to review when the success notification throws synchronously', async () => {
+    state.mutate.mockResolvedValue(completed)
+    state.notifyMascotEvent.mockImplementationOnce(() => {
+      throw new Error('mascot bridge failed')
+    })
+
+    render(<AnalyzingPage />)
+
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith(`/review/${completed.id}`, { replace: true })
+    )
+    expect(state.setCurrentAnalysis).toHaveBeenCalledWith(completed)
+  })
+
+  it('navigates to review when the success notification Promise rejects', async () => {
+    state.mutate.mockResolvedValue(completed)
+    state.notifyMascotEvent.mockRejectedValueOnce(new Error('mascot IPC rejected'))
+
+    render(<AnalyzingPage />)
+
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith(`/review/${completed.id}`, { replace: true })
+    )
+    expect(state.setCurrentAnalysis).toHaveBeenCalledWith(completed)
+    await Promise.resolve()
+  })
+
+  it('navigates to review when the Electron bridge is unavailable', async () => {
+    Object.defineProperty(window, 'mogulis', {
+      configurable: true,
+      writable: true,
+      value: undefined
+    })
+    state.mutate.mockResolvedValue(completed)
+
+    render(<AnalyzingPage />)
+
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith(`/review/${completed.id}`, { replace: true })
+    )
+    expect(state.setCurrentAnalysis).toHaveBeenCalledWith(completed)
   })
 
   it('ends loading for API_KEY_NOT_CONFIGURED and offers settings and image-selection actions', async () => {
@@ -103,6 +171,35 @@ describe('AnalyzingPage', () => {
     expect(state.setCurrentAnalysis).toHaveBeenLastCalledWith(null)
     expect(state.setPendingImage).toHaveBeenCalledWith(null)
     expect(state.navigate).toHaveBeenCalledWith('/')
+  })
+
+  it('shows the analysis error when the failure notification throws synchronously', async () => {
+    state.mutate.mockRejectedValue(new ApiError({
+      code: 'ASSIGNMENT_NOT_FOUND', message: '画像から課題または提出物を確認できませんでした。'
+    }))
+    state.notifyMascotEvent.mockImplementationOnce(() => {
+      throw new Error('mascot bridge failed')
+    })
+
+    render(<AnalyzingPage />)
+
+    expect(await screen.findByText('課題が見つかりません')).toBeInTheDocument()
+    expect(screen.queryByText('もぐもぐ解析中…')).not.toBeInTheDocument()
+    expect(state.navigate).not.toHaveBeenCalled()
+  })
+
+  it('shows the analysis error when the failure notification Promise rejects', async () => {
+    state.mutate.mockRejectedValue(new ApiError({
+      code: 'ASSIGNMENT_NOT_FOUND', message: '画像から課題または提出物を確認できませんでした。'
+    }))
+    state.notifyMascotEvent.mockRejectedValueOnce(new Error('mascot IPC rejected'))
+
+    render(<AnalyzingPage />)
+
+    expect(await screen.findByText('課題が見つかりません')).toBeInTheDocument()
+    expect(screen.queryByText('もぐもぐ解析中…')).not.toBeInTheDocument()
+    expect(state.navigate).not.toHaveBeenCalled()
+    await Promise.resolve()
   })
 
   it.each([

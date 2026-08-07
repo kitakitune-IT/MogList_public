@@ -41,6 +41,7 @@ describe('backend health endpoint', () => {
     expect(payload.status).toBe('ok')
     expect(payload.mode).toBe('live')
     expect(payload.version).toBe('test-version')
+    expect(payload.storageRecoveries).toEqual([])
     expect(Number.isNaN(Date.parse(payload.checkedAt))).toBe(false)
   })
 

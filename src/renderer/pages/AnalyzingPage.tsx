@@ -26,16 +26,14 @@ import { ErrorState } from '@renderer/components/feedback/ErrorState'
 import { LoadingState } from '@renderer/components/feedback/LoadingState'
 import { TaskErrorState } from '@renderer/components/feedback/TaskErrorState'
 import { useAnalyzeImage } from '@renderer/hooks/useAnalysis'
+import { delay } from '@renderer/lib/delay'
+import { getErrorPresentation } from '@renderer/lib/errorMessages'
+import { notifyMascotEventSafely } from '@renderer/lib/notifyMascotEventSafely'
 import { useAnalysisStore } from '@renderer/stores/analysisStore'
 import { usePendingImageStore } from '@renderer/stores/pendingImageStore'
 
 // 解析処理の見た目上の最短表示時間(実際の応答がこれより速くても、この時間まで待つ)
-const MIN_ANALYSIS_MS = 2000
-
-/** 指定したミリ秒だけ待つ */
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
+export const MIN_ANALYSIS_MS = 2000
 
 export function AnalyzingPage(): JSX.Element {
   const navigate = useNavigate()
@@ -75,24 +73,24 @@ export function AnalyzingPage(): JSX.Element {
       if (!mountedRef.current) return
 
       if (analysis.status !== 'completed' || !analysis.result) {
-        void window.mogulis.notifyMascotEvent('analyzing-failed')
-        setAnalysisError(
-          analysis.error
-            ? new ApiError(analysis.error)
-            : new ApiError({
-                code: 'ANALYSIS_RESPONSE_INVALID',
-                message: 'AI解析結果を確認できませんでした。もう一度お試しください。'
-              })
-        )
+        const responseError = analysis.error
+          ? new ApiError(analysis.error)
+          : new ApiError({
+              code: 'ANALYSIS_RESPONSE_INVALID',
+              message: 'AI解析結果を確認できませんでした。もう一度お試しください。'
+            })
+        setAnalysisError(responseError)
+        notifyMascotEventSafely('analyzing-failed')
         return
       }
 
-      void window.mogulis.notifyMascotEvent('analyzing-done')
       setCurrentAnalysis(analysis)
       navigate(`/review/${analysis.id}`, { replace: true })
+      notifyMascotEventSafely('analyzing-done')
     } catch (error) {
-      void window.mogulis.notifyMascotEvent('analyzing-failed')
-      if (mountedRef.current) setAnalysisError(toSafeAnalysisError(error))
+      const safeError = toSafeAnalysisError(error)
+      if (mountedRef.current) setAnalysisError(safeError)
+      notifyMascotEventSafely('analyzing-failed')
     } finally {
       requestInFlightRef.current = false
     }
@@ -150,8 +148,16 @@ export function AnalyzingPage(): JSX.Element {
       )
     }
 
+    const presentation = getErrorPresentation(analysisError.code)
+
     return (
       <TaskErrorState
+        title={presentation.title}
+        description={
+          analysisError.code === 'UNKNOWN_ERROR'
+            ? analysisError.message
+            : presentation.description
+        }
         onRetry={() => void runAnalysis()}
         retryLabel="同じ画像でもう一度試す"
         onCancel={() => leaveAnalysis('/')}

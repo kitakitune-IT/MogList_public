@@ -2,10 +2,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ApiErrorResponse, Task, TaskListResponse } from '@shared/types/api'
+import type { ApiErrorResponse, ApiHealth, Task, TaskListResponse } from '@shared/types/api'
 import { createBackendServer } from './server'
 
 const servers: FastifyInstance[] = []
@@ -64,6 +64,7 @@ describe('task CRUD API', () => {
     expect(task.status).toBe('incomplete')
     expect(task.calendarSync).toEqual({ status: 'not_synced' })
     expect(task.confidence).toBeNull()
+    expect(task.sourceImageName).toBeNull()
     expect(Number.isNaN(Date.parse(task.createdAt))).toBe(false)
 
     const listResponse = await server.inject({ method: 'GET', url: '/api/v1/tasks' })
@@ -243,14 +244,14 @@ describe('task CRUD API', () => {
   it('persists tasks and reloads them after the server is recreated', async () => {
     const userDataPath = await createUserDataPath()
     const firstServer = await createTestServer(userDataPath)
-    const task = await createTask(firstServer)
+    const task = await createTask(firstServer, { sourceImageName: '新しい課題画像.png' })
     const filePath = join(userDataPath, 'data', 'tasks.json')
     const document = JSON.parse(await readFile(filePath, 'utf8')) as {
       version: number
       tasks: Task[]
     }
 
-    expect(document.version).toBe(1)
+    expect(document.version).toBe(2)
     expect(document.tasks).toEqual([task])
 
     await firstServer.close()
@@ -258,6 +259,37 @@ describe('task CRUD API', () => {
     const secondServer = await createTestServer(userDataPath)
     const response = await secondServer.inject({ method: 'GET', url: '/api/v1/tasks' })
     expect(response.json<TaskListResponse>().tasks).toEqual([task])
+  })
+
+  it('starts with a legacy task document and returns the migrated task through the API', async () => {
+    const userDataPath = await createUserDataPath()
+    const filePath = join(userDataPath, 'data', 'tasks.json')
+    const legacyTask = {
+      id: '11111111-1111-4111-8111-111111111111',
+      title: '移行前の日本語課題',
+      subject: '数学',
+      deadline: '2030-04-10T23:59:00+09:00',
+      submissionMethod: 'LMS',
+      description: '旧データを失わない',
+      status: 'incomplete',
+      sourceImageUrl: 'file:///images/legacy.png',
+      analysisId: 'analysis-legacy',
+      confidence: 'medium',
+      calendarSync: { status: 'not_synced' },
+      createdAt: '2025-01-01T09:00:00+09:00',
+      updatedAt: '2025-01-02T10:00:00+09:00'
+    }
+    await mkdir(join(userDataPath, 'data'), { recursive: true })
+    await writeFile(filePath, JSON.stringify({ version: 1, tasks: [legacyTask] }), 'utf8')
+
+    const server = await createTestServer(userDataPath)
+    const response = await server.inject({ method: 'GET', url: '/api/v1/tasks' })
+    const migratedTask = response.json<TaskListResponse>().tasks[0]
+
+    expect(response.statusCode).toBe(200)
+    expect(migratedTask).toEqual({ ...legacyTask, sourceImageName: null })
+    const migratedDocument = JSON.parse(await readFile(filePath, 'utf8')) as { version: number }
+    expect(migratedDocument.version).toBe(2)
   })
 
   it('serializes concurrent writes without losing tasks', async () => {
@@ -284,20 +316,53 @@ describe('task CRUD API', () => {
     expect(new Set(document.tasks.map((task) => task.id)).size).toBe(10)
   })
 
-  it('rejects corrupt JSON without overwriting it', async () => {
+  it('recovers corrupt task data, reports it safely, and remains writable after restart', async () => {
     const userDataPath = await createUserDataPath()
+    const filePath = join(userDataPath, 'data', 'tasks.json')
+    const settingsPath = join(userDataPath, 'data', 'settings.json')
+    const analysesPath = join(userDataPath, 'data', 'analyses.json')
+    const corruptSource = '{ secret task body and invalid JSON'
+    const settingsSource = JSON.stringify({ version: 1 })
+    const analysesSource = JSON.stringify({ version: 1, analyses: [] })
+    await mkdir(join(userDataPath, 'data'), { recursive: true })
+    await writeFile(filePath, corruptSource, 'utf8')
+    await writeFile(settingsPath, settingsSource, 'utf8')
+    await writeFile(analysesPath, analysesSource, 'utf8')
+
     const firstServer = await createTestServer(userDataPath)
+    const emptyList = await firstServer.inject({ method: 'GET', url: '/api/v1/tasks' })
+    expect(emptyList.statusCode).toBe(200)
+    expect(emptyList.json<TaskListResponse>().tasks).toEqual([])
+
+    const health = await firstServer.inject({ method: 'GET', url: '/api/v1/health' })
+    const healthPayload = health.json<ApiHealth>()
+    expect(healthPayload.storageRecoveries).toEqual([
+      {
+        dataType: 'tasks',
+        recovered: true,
+        recoveredAt: expect.any(String),
+        recoveryDataAvailable: true
+      }
+    ])
+    const serializedNotice = JSON.stringify(healthPayload.storageRecoveries)
+    expect(serializedNotice).not.toContain(corruptSource)
+    expect(serializedNotice).not.toContain(userDataPath)
+    expect(serializedNotice).not.toContain('ZodError')
+
+    const task = await createTask(firstServer, { sourceImageName: 'recovered.png' })
+    const recoveryDirectory = join(userDataPath, 'data', 'recovery')
+    const recoveryFiles = await readdir(recoveryDirectory)
+    expect(recoveryFiles).toHaveLength(1)
+    expect(await readFile(join(recoveryDirectory, recoveryFiles[0]), 'utf8')).toBe(corruptSource)
+    expect(await readFile(settingsPath, 'utf8')).toBe(settingsSource)
+    expect(await readFile(analysesPath, 'utf8')).toBe(analysesSource)
+
     await firstServer.close()
     servers.splice(servers.indexOf(firstServer), 1)
-
-    const filePath = join(userDataPath, 'data', 'tasks.json')
-    const corruptSource = '{ this is not valid JSON'
-    await writeFile(filePath, corruptSource, 'utf8')
-
-    await expect(
-      createBackendServer({ version: 'test-version', userDataPath, logger: false })
-    ).rejects.toThrow('保存データを読み込めませんでした。')
-    expect(await readFile(filePath, 'utf8')).toBe(corruptSource)
+    const secondServer = await createTestServer(userDataPath)
+    const reloaded = await secondServer.inject({ method: 'GET', url: '/api/v1/tasks' })
+    expect(reloaded.json<TaskListResponse>().tasks).toEqual([task])
+    expect(await readdir(recoveryDirectory)).toHaveLength(1)
   })
 
   it('returns the common 404 response for unexpected paths and methods', async () => {
