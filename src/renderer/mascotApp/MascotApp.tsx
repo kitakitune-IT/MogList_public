@@ -26,7 +26,7 @@ import { DropZone } from '@renderer/components/mascot/DropZone'
 import { MascotCharacter } from '@renderer/components/mascot/MascotCharacter'
 import { MascotMenu } from '@renderer/components/mascot/MascotMenu'
 import { SpeechBubble } from '@renderer/components/mascot/SpeechBubble'
-import { validateImageFile } from '@renderer/lib/imageValidation'
+import { validateAnalysisFile } from '@renderer/lib/imageValidation'
 import { useMascotStore } from '@renderer/stores/mascotStore'
 import { useMascotTaskTier } from './useMascotTaskTier'
 
@@ -208,7 +208,7 @@ export function MascotApp(): JSX.Element {
     async (file: File) => {
       setMenuOpen(false)
       // ファイル形式・サイズをチェックし、問題があればエラー表示して終了する
-      const validation = validateImageFile(file)
+      const validation = validateAnalysisFile(file)
       if (!validation.ok) {
         showBubble(validation.message ?? '対応していないファイルだよ');
         flashState(setState, resetToIdle, 'error')
@@ -220,10 +220,10 @@ export function MascotApp(): JSX.Element {
       try {
         // ファイルをバイト列に変換し、IPC経由でメインプロセスへ送る
         // (メインプロセス側で一時ファイルとして保存し、メインウィンドウへ引き渡される)
-        const buffer = await file.arrayBuffer()
+        const buffer = await validation.file.arrayBuffer()
         await window.mogulis.openMainWindowWithImageData({
-          name: file.name,
-          type: file.type,
+          name: validation.file.name,
+          type: validation.file.type,
           data: buffer
         })
         showBubble('もぐもぐ…解析するね！')
@@ -266,6 +266,16 @@ export function MascotApp(): JSX.Element {
   const handleCheckTasks = useCallback(async () => {
     setMenuOpen(false)
     await window.mogulis.openMainWindowAtRoute('/tasks')
+  }, [setMenuOpen])
+
+  const handleText = useCallback(async () => {
+    setMenuOpen(false)
+    await window.mogulis.openMainWindowAtRoute('/analyze/text')
+  }, [setMenuOpen])
+
+  const handlePdf = useCallback(async () => {
+    setMenuOpen(false)
+    await window.mogulis.openMainWindowAtRoute('/analyze/pdf')
   }, [setMenuOpen])
 
   // メニューの「しまう」ボタンを押した時の処理。ウィンドウを隠す(トレイの「もぐたを表示」で復帰できる)
@@ -315,6 +325,8 @@ export function MascotApp(): JSX.Element {
           {menuOpen && (
             <MascotMenu
               onScreenshot={handleScreenshot}
+              onText={handleText}
+              onPdf={handlePdf}
               onCheckTasks={handleCheckTasks}
               onMinimize={handleMinimize}
             />

@@ -1,6 +1,6 @@
 /**
  * このファイルは何をするファイルか:
- * 画像のAI解析に関する2つの操作(新規解析・再解析)を行うためのTanStack Query
+ * 課題sourceのAI解析に関する操作(新規解析・再解析)を行うためのTanStack Query
  * ミューテーション(データを変更・実行する系の操作)フックをまとめたファイルです。
  *
  * このファイルの中でやっていること:
@@ -11,7 +11,18 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-import { analyzeAssignmentImage, retryAnalysis } from '@renderer/services/api/assignmentAnalysisApi'
+import {
+  analyzeAssignment,
+  analyzeAssignmentImage,
+  retryAnalysis,
+  type AssignmentAnalysisInput
+} from '@renderer/services/api/assignmentAnalysisApi'
+
+export function useAnalyzeAssignment() {
+  return useMutation({
+    mutationFn: (source: AssignmentAnalysisInput) => analyzeAssignment(source)
+  })
+}
 
 export function useAnalyzeImage() {
   return useMutation({

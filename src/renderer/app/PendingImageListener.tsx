@@ -20,17 +20,17 @@
  * - 通知が来たら、`window.mogulis.readFile` でファイルの中身(バイト列)を読み込む
  * - バイト列からBlob・Fileオブジェクトを作り、Zustandストアに保存する
  * - プレビュー表示用に `URL.createObjectURL` でブラウザ内だけで使えるURLも作る
- * - 読み込みに失敗した場合はpendingImageをnullにし、解析中画面側でエラー表示させる
+ * - 読み込みに失敗した場合はpending sourceをnullにし、解析中画面側でエラー表示させる
  * - 成功・失敗どちらの場合も、最後に `/analyzing` (解析中画面)へ遷移する
  */
 
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePendingImageStore } from '@renderer/stores/pendingImageStore'
+import { usePendingAnalysisSourceStore } from '@renderer/stores/pendingAnalysisSourceStore'
 
 export function PendingImageListener(): null {
   const navigate = useNavigate()
-  const setPendingImage = usePendingImageStore((state) => state.setPendingImage)
+  const setPendingSource = usePendingAnalysisSourceStore((state) => state.setPendingSource)
 
   useEffect(() => {
     const unsubscribe = window.mogulis.onPendingImage((payload) => {
@@ -41,11 +41,15 @@ export function PendingImageListener(): null {
           const buffer = await window.mogulis.readFile(payload.filePath)
           const blob = new Blob([buffer], { type: payload.mimeType })
           const file = new File([blob], payload.fileName, { type: payload.mimeType })
-          // 解析APIへ渡すFileと、画面プレビュー用のURLをストアに保存する
-          setPendingImage({ file, previewUrl: URL.createObjectURL(blob) })
+          // PDFは画像URLとして表示せず、画像だけにプレビューURLを作る。
+          if (payload.mimeType === 'application/pdf') {
+            setPendingSource({ kind: 'pdf', file })
+          } else {
+            setPendingSource({ kind: 'image', file, previewUrl: URL.createObjectURL(blob) })
+          }
         } catch {
           // 読み込みに失敗した場合は、解析中画面側で「画像を読み込めませんでした」と表示させる
-          setPendingImage(null)
+          setPendingSource(null)
         } finally {
           // 成功・失敗どちらでも解析中画面へ移動する
           navigate('/analyzing')
@@ -53,7 +57,7 @@ export function PendingImageListener(): null {
       })()
     })
     return unsubscribe
-  }, [navigate, setPendingImage])
+  }, [navigate, setPendingSource])
 
   return null
 }

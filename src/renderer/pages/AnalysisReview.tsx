@@ -31,7 +31,7 @@ import { combineDeadline } from '@renderer/lib/deadline'
 import { notifyMascotEventSafely } from '@renderer/lib/notifyMascotEventSafely'
 import type { TaskFormValues } from '@renderer/schemas/taskForm'
 import { useAnalysisStore } from '@renderer/stores/analysisStore'
-import { usePendingImageStore } from '@renderer/stores/pendingImageStore'
+import { usePendingAnalysisSourceStore } from '@renderer/stores/pendingAnalysisSourceStore'
 
 export function AnalysisReview(): JSX.Element {
   const { analysisId } = useParams<{ analysisId: string }>()
@@ -39,8 +39,8 @@ export function AnalysisReview(): JSX.Element {
   const { showToast } = useToast()
   const currentAnalysis = useAnalysisStore((state) => state.currentAnalysis)
   const setCurrentAnalysis = useAnalysisStore((state) => state.setCurrentAnalysis)
-  const pendingImage = usePendingImageStore((state) => state.pendingImage)
-  const setPendingImage = usePendingImageStore((state) => state.setPendingImage)
+  const pendingSource = usePendingAnalysisSourceStore((state) => state.pendingSource)
+  const setPendingSource = usePendingAnalysisSourceStore((state) => state.setPendingSource)
   const createTaskMutation = useCreateTask()
   // 登録が完了した課題(まだnullなら未登録=フォーム表示中)
   const [completedTask, setCompletedTask] = useState<Task | null>(null)
@@ -49,12 +49,12 @@ export function AnalysisReview(): JSX.Element {
   const analysis = currentAnalysis && currentAnalysis.id === analysisId ? currentAnalysis : null
 
   // 解析結果が見つからない場合(リロード等でストアの中身が消えた場合)の表示
-  if (!analysis) {
+  if (!analysis || !pendingSource) {
     return (
       <EmptyState
         icon={ImageOff}
         title="解析結果が見つかりません"
-        description="この解析結果は保持されていません。もう一度スクショまたはドラッグ＆ドロップで取得し直してください。"
+        description="この解析結果は保持されていません。もう一度解析する資料を選択してください。"
         action={
           <button
             type="button"
@@ -92,14 +92,14 @@ export function AnalysisReview(): JSX.Element {
         sourceImageUrl: analysis.sourceImageUrl,
         // 元画像の元々のファイル名(サーバー保存名はUUIDベースで意味を持たないため、
         // 撮影/選択した時点のFileオブジェクトからここで拾っておく)
-        sourceImageName: pendingImage?.file.name,
+        sourceImageName: pendingSource.kind === 'text' ? undefined : pendingSource.file.name,
         analysisId: analysis.id
       },
       {
         onSuccess: (task) => {
           // 完了状態に切り替え、待機中だった画像の情報もクリアしておく
           setCompletedTask(task)
-          setPendingImage(null)
+          setPendingSource(null)
           // 主要状態の更新後、もぐたへ登録完了をbest-effortで伝える
           notifyMascotEventSafely('task-registered')
         },
@@ -111,10 +111,12 @@ export function AnalysisReview(): JSX.Element {
   }
 
   // 「画像変更」ボタンが押された時の処理。この解析結果を破棄し、一覧へ戻る
-  const handleChangeImage = (): void => {
+  const handleChangeSource = (): void => {
+    const destination =
+      pendingSource.kind === 'pdf' ? '/analyze/pdf' : pendingSource.kind === 'text' ? '/analyze/text' : '/tasks'
     setCurrentAnalysis(null)
-    setPendingImage(null)
-    navigate('/tasks')
+    setPendingSource(null)
+    navigate(destination)
     // 主要状態の更新と遷移後、もぐたを通常表情へbest-effortで戻す
     notifyMascotEventSafely('review-cancelled')
   }
@@ -124,10 +126,11 @@ export function AnalysisReview(): JSX.Element {
       <h1 className="text-2xl font-bold text-text-base">解析結果</h1>
       <AnalysisReviewForm
         analysis={analysis}
+        source={pendingSource}
         defaultValues={mapAnalysisResultToFormValues(analysis.result)}
         isSubmitting={createTaskMutation.isPending}
         onSubmit={handleSubmit}
-        onChangeImage={handleChangeImage}
+        onChangeSource={handleChangeSource}
       />
     </div>
   )

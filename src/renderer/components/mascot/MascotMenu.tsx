@@ -1,23 +1,31 @@
 /**
  * このファイルは何をするファイルか:
  * マスコットをクリックした時に表示される、ポップアップメニュー
- * (「スクショ」「タスク確認」「しまう」)の見た目を作るコンポーネントです。
+ * (「スクショ」「テキスト」「PDF」「タスク確認」「しまう」)の見た目を作るコンポーネントです。
  *
  * このファイルの中でやっていること:
- * - 「スクショ」「タスク確認」「しまう」ボタンを描画する
+ * - 5つの操作ボタンを描画する
  * - ボタンが押されたら、親から渡された関数(onScreenshot/onCheckTasks/onMinimize)を
  *   呼び出すだけで、実際の処理自体はこのファイルでは行わない
  */
 
-import { Camera, ListChecks, Minimize2 } from 'lucide-react'
+import { Camera, FileText, ListChecks, Minimize2, Type } from 'lucide-react'
 
 interface MascotMenuProps {
   onScreenshot: () => void
+  onText: () => void
+  onPdf: () => void
   onCheckTasks: () => void
   onMinimize: () => void
 }
 
-export function MascotMenu({ onScreenshot, onCheckTasks, onMinimize }: MascotMenuProps): JSX.Element {
+export function MascotMenu({
+  onScreenshot,
+  onText,
+  onPdf,
+  onCheckTasks,
+  onMinimize
+}: MascotMenuProps): JSX.Element {
   return (
     <div className="absolute bottom-full right-0 mb-2 w-40 overflow-hidden rounded-2xl border border-secondary/60 bg-surface shadow-xl">
       <button
@@ -27,6 +35,24 @@ export function MascotMenu({ onScreenshot, onCheckTasks, onMinimize }: MascotMen
       >
         <Camera className="h-4 w-4 text-primary" />
         スクショ
+      </button>
+      <div className="h-px bg-secondary/40" />
+      <button
+        type="button"
+        onClick={onText}
+        className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-text-base transition hover:bg-background"
+      >
+        <Type className="h-4 w-4 text-primary" />
+        テキスト
+      </button>
+      <div className="h-px bg-secondary/40" />
+      <button
+        type="button"
+        onClick={onPdf}
+        className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-text-base transition hover:bg-background"
+      >
+        <FileText className="h-4 w-4 text-primary" />
+        PDF
       </button>
       <div className="h-px bg-secondary/40" />
       <button

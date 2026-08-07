@@ -65,5 +65,6 @@ describe('Sidebar task labels and counts', () => {
     expect(screen.getByRole('link', { name: '完了 3' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '期限切れ 4' })).toBeInTheDocument()
     expect(hooks.useTasks).toHaveBeenCalledWith({ filter: 'all', pageSize: 200 })
+    expect(hooks.useTasks).toHaveBeenCalledWith({ filter: 'today', pageSize: 1 })
   })
 })

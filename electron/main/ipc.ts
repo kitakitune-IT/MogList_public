@@ -31,6 +31,7 @@ import { app, desktopCapturer, ipcMain, Notification, screen } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { PendingImagePayload, ScreenCaptureResult } from '@shared/types/electron'
+import { getDroppedFileExtension } from './droppedFileExtension'
 import {
   createMainWindow,
   createMascotWindow,
@@ -94,8 +95,8 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     'mogulis:open-main-window-with-image-data',
     async (_event, input: { name: string; type: string; data: ArrayBuffer }) => {
-      // MIMEタイプから拡張子を決める(png/webp以外はjpgとして扱う)
-      const extension = input.type === 'image/webp' ? 'webp' : input.type === 'image/png' ? 'png' : 'jpg'
+      // MIMEタイプから一時ファイルの拡張子を決める。
+      const extension = getDroppedFileExtension(input.type)
       const filePath = path.join(app.getPath('temp'), `mogulis-drop-${Date.now()}.${extension}`)
       await fs.writeFile(filePath, Buffer.from(input.data))
       const payload: PendingImagePayload = {

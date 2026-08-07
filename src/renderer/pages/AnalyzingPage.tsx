@@ -5,7 +5,7 @@
  * 解析結果確認画面へ自動的に移動する「つなぎ役」の画面です。
  *
  * このファイルの中でやっていること:
- * - `pendingImage`(ストアに保存された、これから解析する画像)を読み取る
+ * - pending source(画像・PDF・text)を読み取る
  * - `runAnalysis`: 解析APIを呼び出し、結果によって次の挙動を分岐する
  *   - 解析自体が失敗した状態(status: 'failed')で返ってきた場合は、
  *     その場でエラー画面を表示する(OCR失敗などのケース)
@@ -25,22 +25,23 @@ import { ApiError } from '@shared/types/api'
 import { ErrorState } from '@renderer/components/feedback/ErrorState'
 import { LoadingState } from '@renderer/components/feedback/LoadingState'
 import { TaskErrorState } from '@renderer/components/feedback/TaskErrorState'
-import { useAnalyzeImage } from '@renderer/hooks/useAnalysis'
+import { AnalysisSourcePreview } from '@renderer/components/analysis/AnalysisSourcePreview'
+import { useAnalyzeAssignment } from '@renderer/hooks/useAnalysis'
 import { delay } from '@renderer/lib/delay'
 import { getErrorPresentation } from '@renderer/lib/errorMessages'
 import { notifyMascotEventSafely } from '@renderer/lib/notifyMascotEventSafely'
 import { useAnalysisStore } from '@renderer/stores/analysisStore'
-import { usePendingImageStore } from '@renderer/stores/pendingImageStore'
+import { usePendingAnalysisSourceStore } from '@renderer/stores/pendingAnalysisSourceStore'
 
 // 解析処理の見た目上の最短表示時間(実際の応答がこれより速くても、この時間まで待つ)
 export const MIN_ANALYSIS_MS = 2000
 
 export function AnalyzingPage(): JSX.Element {
   const navigate = useNavigate()
-  const pendingImage = usePendingImageStore((state) => state.pendingImage)
-  const setPendingImage = usePendingImageStore((state) => state.setPendingImage)
+  const pendingSource = usePendingAnalysisSourceStore((state) => state.pendingSource)
+  const setPendingSource = usePendingAnalysisSourceStore((state) => state.setPendingSource)
   const setCurrentAnalysis = useAnalysisStore((state) => state.setCurrentAnalysis)
-  const { mutateAsync, reset } = useAnalyzeImage()
+  const { mutateAsync, reset } = useAnalyzeAssignment()
   const [analysisError, setAnalysisError] = useState<ApiError | null>(null)
   // 画面マウント時の自動実行を1回だけに制限するためのフラグ
   const startedRef = useRef(false)
@@ -57,7 +58,7 @@ export function AnalyzingPage(): JSX.Element {
   // Rejectされたエラーを画面自身の状態へ確実に保存する。React Queryの
   // observer状態だけに依存しないため、通信完了後にスピナーが残り続けない。
   const runAnalysis = useCallback(async (): Promise<void> => {
-    if (!pendingImage || requestInFlightRef.current) return
+    if (!pendingSource || requestInFlightRef.current) return
     requestInFlightRef.current = true
     setAnalysisError(null)
     setCurrentAnalysis(null)
@@ -65,7 +66,7 @@ export function AnalyzingPage(): JSX.Element {
 
     try {
       const startedAt = Date.now()
-      const analysis = await mutateAsync(pendingImage.file)
+      const analysis = await mutateAsync(pendingSource)
       // 応答が速すぎても、もぐたの「解析中」表情が一瞬でチラつかないよう
       // 最低MIN_ANALYSIS_MSぶんは経過するまで待つ
       const elapsedMs = Date.now() - startedAt
@@ -94,34 +95,34 @@ export function AnalyzingPage(): JSX.Element {
     } finally {
       requestInFlightRef.current = false
     }
-  }, [mutateAsync, navigate, pendingImage, reset, setCurrentAnalysis])
+  }, [mutateAsync, navigate, pendingSource, reset, setCurrentAnalysis])
 
   const leaveAnalysis = useCallback(
-    (destination: '/' | '/settings'): void => {
+    (destination: '/' | '/settings' | '/analyze/pdf' | '/analyze/text'): void => {
       reset()
       setAnalysisError(null)
       setCurrentAnalysis(null)
-      setPendingImage(null)
+      setPendingSource(null)
       navigate(destination)
     },
-    [navigate, reset, setCurrentAnalysis, setPendingImage]
+    [navigate, reset, setCurrentAnalysis, setPendingSource]
   )
 
-  // 画面が表示された時、pendingImageがあれば自動的に解析を開始する(初回のみ)
+  // 画面が表示された時、pending sourceがあれば自動的に解析を開始する(初回のみ)
   useEffect(() => {
-    if (!pendingImage || startedRef.current) return
+    if (!pendingSource || startedRef.current) return
     startedRef.current = true
     void runAnalysis()
-  }, [pendingImage, runAnalysis])
+  }, [pendingSource, runAnalysis])
 
   // ケース1: そもそも画像が読み込めていない(PendingImageListenerでの読み込み失敗)
-  if (!pendingImage) {
+  if (!pendingSource) {
     return (
       <div className="mx-auto mt-16 max-w-md">
         <ErrorState
-          error={new Error('画像を読み込めませんでした。もう一度スクショまたはドラッグ＆ドロップしてください。')}
+          error={new Error('解析する資料を読み込めませんでした。もう一度入力を選択してください。')}
           onCancel={() => leaveAnalysis('/')}
-          cancelLabel="画像選択へ戻る"
+          cancelLabel="入力選択へ戻る"
         />
       </div>
     )
@@ -130,6 +131,8 @@ export function AnalyzingPage(): JSX.Element {
   // APIキー未設定は設定画面への導線を出す(汎用のErrorStateでコード別の案内を表示)。
   // それ以外の解析失敗は、デザイン通りのエラー画面(TaskErrorState)を表示する
   if (analysisError) {
+    const inputRoute = pendingSource.kind === 'pdf' ? '/analyze/pdf' : pendingSource.kind === 'text' ? '/analyze/text' : '/'
+    const sourceLabel = pendingSource.kind === 'pdf' ? 'PDF' : pendingSource.kind === 'text' ? 'テキスト' : '画像'
     const needsApiKey =
       analysisError.code === 'API_KEY_NOT_CONFIGURED' ||
       analysisError.code === 'API_KEY_INVALID'
@@ -141,8 +144,8 @@ export function AnalyzingPage(): JSX.Element {
             error={analysisError}
             onRetry={() => leaveAnalysis('/settings')}
             retryLabel="設定画面へ移動"
-            onCancel={() => leaveAnalysis('/')}
-            cancelLabel="画像選択へ戻る"
+            onCancel={() => leaveAnalysis(inputRoute)}
+            cancelLabel={`${sourceLabel}選択へ戻る`}
           />
         </div>
       )
@@ -159,9 +162,9 @@ export function AnalyzingPage(): JSX.Element {
             : presentation.description
         }
         onRetry={() => void runAnalysis()}
-        retryLabel="同じ画像でもう一度試す"
-        onCancel={() => leaveAnalysis('/')}
-        cancelLabel="画像選択へ戻る"
+        retryLabel={`同じ${sourceLabel}でもう一度試す`}
+        onCancel={() => leaveAnalysis(inputRoute)}
+        cancelLabel={`${sourceLabel}選択へ戻る`}
       />
     )
   }
@@ -169,11 +172,7 @@ export function AnalyzingPage(): JSX.Element {
   // 通常時: 解析中の画像プレビューとローディング表示を出す
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
-      <img
-        src={pendingImage.previewUrl}
-        alt="解析中の画像"
-        className="max-h-48 rounded-2xl border border-secondary/40 object-contain shadow"
-      />
+      <AnalysisSourcePreview source={pendingSource} compact />
       <LoadingState label="もぐもぐ解析中…" />
     </div>
   )
@@ -183,6 +182,6 @@ function toSafeAnalysisError(error: unknown): ApiError {
   if (error instanceof ApiError && error.code !== 'UNKNOWN_ERROR') return error
   return new ApiError({
     code: 'UNKNOWN_ERROR',
-    message: '画像解析に失敗しました。もう一度お試しください。'
+    message: '課題解析に失敗しました。もう一度お試しください。'
   })
 }

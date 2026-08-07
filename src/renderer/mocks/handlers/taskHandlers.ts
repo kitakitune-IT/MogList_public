@@ -44,22 +44,7 @@ export async function mockGetTasks(params: TaskListQuery = {}): Promise<TaskList
 
   // フィルタ条件(すべて以外)が指定されていれば、条件に一致する課題だけに絞り込む
   if (params.filter && params.filter !== 'all') {
-    filtered = filtered.filter((task) => {
-      switch (params.filter) {
-        case 'incomplete':
-          return task.status === 'incomplete'
-        case 'completed':
-          return task.status === 'completed'
-        case 'overdue':
-          return isTaskOverdue(task.deadline, task.status)
-        case 'today':
-          return isDeadlineToday(task.deadline)
-        case 'thisWeek':
-          return isDeadlineThisWeek(task.deadline)
-        default:
-          return true
-      }
-    })
+    filtered = filtered.filter((task) => matchesMockTaskFilter(task, params.filter!))
   }
 
   // 検索キーワードが指定されていれば、課題名・科目名・説明のいずれかに含まれるものだけに絞る
@@ -89,6 +74,23 @@ export async function mockGetTasks(params: TaskListQuery = {}): Promise<TaskList
   const paged = sorted.slice(start, start + pageSize)
 
   return { tasks: paged, total: sorted.length, page, pageSize }
+}
+
+export function matchesMockTaskFilter(task: Task, filter: NonNullable<TaskListQuery['filter']>): boolean {
+  switch (filter) {
+    case 'incomplete':
+      return task.status === 'incomplete'
+    case 'completed':
+      return task.status === 'completed'
+    case 'overdue':
+      return isTaskOverdue(task.deadline, task.status)
+    case 'today':
+      return task.status === 'incomplete' && isDeadlineToday(task.deadline)
+    case 'thisWeek':
+      return isDeadlineThisWeek(task.deadline)
+    default:
+      return true
+  }
 }
 
 /** 課題を1件取得する */
