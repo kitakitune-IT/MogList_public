@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@renderer/services/api/taskApi', () => api)
 
-import { useDeleteTask, useUpdateTask, useUpdateTaskStatus } from './useTaskMutations'
+import { useCreateTask, useDeleteTask, useUpdateTask, useUpdateTaskStatus } from './useTaskMutations'
 
 const task: Task = {
   id: 'e767515c-e805-4654-a844-c2c9e94ee8d8',
@@ -55,6 +55,20 @@ function seedList(queryClient: QueryClient): void {
 }
 
 describe('task mutation cache handling', () => {
+  it('invalidates task lists after creating a task', async () => {
+    api.createTask.mockResolvedValue(task)
+    const { queryClient, wrapper } = createHarness()
+    seedList(queryClient)
+    const { result } = renderHook(() => useCreateTask(), { wrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync({ title: task.title, deadline: task.deadline })
+    })
+
+    expect(api.createTask).toHaveBeenCalledWith({ title: task.title, deadline: task.deadline })
+    expect(queryClient.getQueryState(queryKeys.tasks({}))?.isInvalidated).toBe(true)
+  })
+
   it('updates detail immediately and invalidates lists after editing', async () => {
     const updated = { ...task, title: '更新済み', subject: null }
     api.updateTask.mockResolvedValue(updated)

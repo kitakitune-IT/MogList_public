@@ -18,7 +18,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Camera } from 'lucide-react'
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import type { Task } from '@shared/types/api'
@@ -52,6 +52,14 @@ export function TaskCreatePage(): JSX.Element {
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analyzeFailed, setAnalyzeFailed] = useState(false)
   const [completedTask, setCompletedTask] = useState<Task | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl?.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(imagePreviewUrl)
+      }
+    }
+  }, [imagePreviewUrl])
 
   const {
     register,

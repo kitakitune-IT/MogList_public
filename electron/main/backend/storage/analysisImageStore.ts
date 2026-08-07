@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import type { AnalysisInput, AnalysisInputKind } from '../services/analysisInput'
 
 export type SupportedImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp'
 
@@ -21,26 +22,26 @@ export class AnalysisImageStoreError extends Error {
 }
 
 export class AnalysisImageStore {
-  private readonly root: string
+  private readonly imageRoot: string
+  private readonly nonImageRoot: string
 
-  constructor(directory: string) {
-    this.root = resolve(directory)
+  constructor(imageDirectory: string, nonImageDirectory: string = imageDirectory) {
+    this.imageRoot = resolve(imageDirectory)
+    this.nonImageRoot = resolve(nonImageDirectory)
   }
 
-  async save(
-    analysisId: string,
-    mimeType: SupportedImageMimeType,
-    image: Buffer
-  ): Promise<string> {
-    const fileName = `${analysisId}.${extensionByMimeType[mimeType]}`
-    const filePath = this.safePath(fileName)
+  async save(analysisId: string, input: AnalysisInput): Promise<string> {
+    const fileName = `${analysisId}.${extensionFor(input)}`
+    const filePath = this.safePath(input.kind, fileName)
     const temporaryPath = join(
       dirname(filePath),
       `.${basename(filePath)}.${process.pid}.${randomUUID()}.tmp`
     )
     try {
-      await mkdir(this.root, { recursive: true })
-      await writeFile(temporaryPath, image, { flag: 'wx' })
+      await mkdir(dirname(filePath), { recursive: true })
+      await writeFile(temporaryPath, input.kind === 'text' ? input.text : input.data, {
+        flag: 'wx'
+      })
       await rename(temporaryPath, filePath)
       return fileName
     } catch (error) {
@@ -49,23 +50,29 @@ export class AnalysisImageStore {
     }
   }
 
-  async read(fileName: string): Promise<Buffer> {
+  async read(kind: AnalysisInputKind, fileName: string): Promise<Buffer> {
     try {
-      return await readFile(this.safePath(fileName))
+      return await readFile(this.safePath(kind, fileName))
     } catch (error) {
       if (error instanceof AnalysisImageStoreError) throw error
       throw new AnalysisImageStoreError('read', { cause: error })
     }
   }
 
-  private safePath(fileName: string): string {
+  private safePath(kind: AnalysisInputKind, fileName: string): string {
     if (basename(fileName) !== fileName) {
       throw new AnalysisImageStoreError('read')
     }
-    const filePath = resolve(this.root, fileName)
-    if (dirname(filePath) !== this.root) {
+    const root = kind === 'image' ? this.imageRoot : this.nonImageRoot
+    const filePath = resolve(root, fileName)
+    if (dirname(filePath) !== root) {
       throw new AnalysisImageStoreError('read')
     }
     return filePath
   }
+}
+
+function extensionFor(input: AnalysisInput): string {
+  if (input.kind === 'image') return extensionByMimeType[input.mimeType]
+  return input.kind === 'pdf' ? 'pdf' : 'txt'
 }

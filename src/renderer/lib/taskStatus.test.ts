@@ -42,6 +42,20 @@ describe('getTaskDisplayStatus', () => {
       getTaskDisplayStatus({ status: 'incomplete', deadline: '2026-07-20T23:59:00+09:00' }, now)
     ).toBe('incomplete')
   })
+
+  it('keeps the fixed A-E display classifications unchanged', () => {
+    const fixedNow = new Date('2026-08-07T20:00:00+09:00')
+    const cases = [
+      ['A', '2026-08-07T23:59:00+09:00', 'incomplete', 'incomplete'],
+      ['B', '2026-08-07T17:00:00+09:00', 'incomplete', 'overdue'],
+      ['C', '2026-08-07T23:59:00+09:00', 'completed', 'completed'],
+      ['D', '2026-08-08T23:59:00+09:00', 'incomplete', 'incomplete'],
+      ['E', '2026-08-06T23:59:00+09:00', 'incomplete', 'overdue']
+    ] as const
+    for (const [, deadline, status, expected] of cases) {
+      expect(getTaskDisplayStatus({ deadline, status }, fixedNow)).toBe(expected)
+    }
+  })
 })
 
 describe('formatRemainingLabel', () => {

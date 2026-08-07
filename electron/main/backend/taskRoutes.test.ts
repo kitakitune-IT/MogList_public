@@ -1,17 +1,20 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ApiErrorResponse, ApiHealth, Task, TaskListResponse } from '@shared/types/api'
+import { taskStatusSummarySchema, type TaskStatusSummary } from './schemas/taskSchema'
+import { getDroppedFileExtension } from '../droppedFileExtension'
 import { createBackendServer } from './server'
 
 const servers: FastifyInstance[] = []
 const temporaryDirectories: string[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   await Promise.all(servers.splice(0).map((server) => server.close()))
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))
@@ -24,12 +27,13 @@ async function createUserDataPath(): Promise<string> {
   return directory
 }
 
-async function createTestServer(userDataPath?: string): Promise<FastifyInstance> {
+async function createTestServer(userDataPath?: string, now?: () => Date): Promise<FastifyInstance> {
   const resolvedUserDataPath = userDataPath ?? (await createUserDataPath())
   const server = await createBackendServer({
     version: 'test-version',
     userDataPath: resolvedUserDataPath,
-    logger: false
+    logger: false,
+    now
   })
   servers.push(server)
   return server
@@ -56,6 +60,64 @@ async function createTask(
 }
 
 describe('task CRUD API', () => {
+  it('returns an empty status summary with no individual task fields', async () => {
+    const server = await createTestServer(undefined, () => new Date('2026-08-07T17:00:00+09:00'))
+    const response = await server.inject({ method: 'GET', url: '/api/v1/tasks/status-summary' })
+    const body = response.json<TaskStatusSummary>()
+    expect(response.statusCode).toBe(200)
+    expect(taskStatusSummarySchema.parse(body)).toEqual({
+      status: 'empty', counts: { incomplete: 0, dueWithin24Hours: 0 }
+    })
+    expect(Object.keys(body).sort()).toEqual(['counts', 'status'])
+    expect(Object.keys(body.counts).sort()).toEqual(['dueWithin24Hours', 'incomplete'])
+  })
+
+  it('reflects create, update, complete, and delete mutations immediately', async () => {
+    const fixedNow = new Date('2026-08-07T17:00:00+09:00')
+    const server = await createTestServer(undefined, () => fixedNow)
+    const summary = async (): Promise<TaskStatusSummary> => {
+      const response = await server.inject({ method: 'GET', url: '/api/v1/tasks/status-summary' })
+      expect(response.statusCode).toBe(200)
+      return response.json<TaskStatusSummary>()
+    }
+
+    expect((await summary()).status).toBe('empty')
+    const tasks: Task[] = []
+    for (let index = 0; index < 3; index += 1) {
+      tasks.push(await createTask(server, {
+        title: `課題${index + 1}`,
+        deadline: '2026-08-10T17:00:00+09:00'
+      }))
+    }
+    expect(await summary()).toEqual({ status: 'few', counts: { incomplete: 3, dueWithin24Hours: 0 } })
+
+    const fourth = await createTask(server, {
+      title: '課題4', deadline: '2026-08-10T17:00:00+09:00'
+    })
+    expect((await summary()).status).toBe('many')
+
+    await server.inject({
+      method: 'PATCH', url: `/api/v1/tasks/${fourth.id}/status`, payload: { status: 'completed' }
+    })
+    expect((await summary()).status).toBe('few')
+
+    await server.inject({
+      method: 'PATCH', url: `/api/v1/tasks/${tasks[0].id}`,
+      payload: { deadline: '2026-08-08T16:00:00+09:00' }
+    })
+    expect(await summary()).toEqual({ status: 'urgent', counts: { incomplete: 3, dueWithin24Hours: 1 } })
+
+    await server.inject({
+      method: 'PATCH', url: `/api/v1/tasks/${tasks[0].id}/status`, payload: { status: 'completed' }
+    })
+    expect(await summary()).toEqual({ status: 'few', counts: { incomplete: 2, dueWithin24Hours: 0 } })
+
+    for (const remaining of tasks.slice(1)) {
+      await server.inject({ method: 'DELETE', url: `/api/v1/tasks/${remaining.id}` })
+    }
+    expect(await summary()).toEqual({ status: 'empty', counts: { incomplete: 0, dueWithin24Hours: 0 } })
+  })
+
   it('creates, lists, and retrieves a task with the existing response contract', async () => {
     const server = await createTestServer()
     const task = await createTask(server)
@@ -82,6 +144,49 @@ describe('task CRUD API', () => {
     })
     expect(detailResponse.statusCode).toBe(200)
     expect(detailResponse.json<Task>()).toEqual(task)
+  })
+
+  it('filters today to incomplete tasks and keeps a past-due today task in overdue too', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-08-07T20:00:00+09:00'))
+    const server = await createTestServer()
+    const created: Task[] = []
+    for (const input of [
+      { title: 'A', deadline: '2026-08-07T23:59:00+09:00' },
+      { title: 'B', deadline: '2026-08-07T17:00:00+09:00' },
+      { title: 'C', deadline: '2026-08-07T23:59:00+09:00' },
+      { title: 'D', deadline: '2026-08-08T23:59:00+09:00' },
+      { title: 'E', deadline: '2026-08-06T23:59:00+09:00' }
+    ]) {
+      created.push(await createTask(server, input))
+    }
+    await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/tasks/${created[2].id}/status`,
+      payload: { status: 'completed' }
+    })
+
+    const list = async (filter: string): Promise<TaskListResponse> => {
+      const response = await server.inject({ method: 'GET', url: `/api/v1/tasks?filter=${filter}` })
+      expect(response.statusCode).toBe(200)
+      return response.json<TaskListResponse>()
+    }
+
+    const today = await list('today')
+    expect(today.total).toBe(2)
+    expect(today.tasks.map((task) => task.title)).toEqual(['B', 'A'])
+    expect((await list('overdue')).tasks.map((task) => task.title)).toEqual(['E', 'B'])
+    expect((await list('completed')).tasks.map((task) => task.title)).toEqual(['C'])
+    expect((await list('incomplete')).tasks.map((task) => task.title)).toEqual(['E', 'B', 'A', 'D'])
+  })
+
+  it.each([
+    ['image/png', 'png'],
+    ['image/jpeg', 'jpg'],
+    ['image/webp', 'webp'],
+    ['application/pdf', 'pdf']
+  ])('maps dropped %s data to a .%s temporary file', (mimeType, extension) => {
+    expect(getDroppedFileExtension(mimeType)).toBe(extension)
   })
 
   it('updates fields, clears nullable fields, and preserves createdAt', async () => {

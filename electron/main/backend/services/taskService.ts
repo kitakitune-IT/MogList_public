@@ -139,7 +139,7 @@ function matchesFilter(
     case 'overdue':
       return task.status === 'incomplete' && new Date(task.deadline) < now
     case 'today':
-      return isSameLocalDate(new Date(task.deadline), now)
+      return task.status === 'incomplete' && isSameLocalDate(new Date(task.deadline), now)
     case 'thisWeek': {
       const deadline = new Date(task.deadline)
       const start = startOfLocalWeek(now)

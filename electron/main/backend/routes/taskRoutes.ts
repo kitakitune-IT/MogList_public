@@ -10,10 +10,12 @@ import {
   updateTaskStatusSchema
 } from '../schemas/taskSchema'
 import { TaskService } from '../services/taskService'
+import { TaskStatusSummaryService } from '../services/taskStatusSummaryService'
 
 export async function registerTaskRoutes(
   server: FastifyInstance,
-  taskService: TaskService
+  taskService: TaskService,
+  taskStatusSummaryService: TaskStatusSummaryService
 ): Promise<void> {
   const tasksPath = `${BACKEND_API_PREFIX}/tasks`
 
@@ -27,6 +29,10 @@ export async function registerTaskRoutes(
     const query = parse(taskListQuerySchema, request.query)
     return taskService.list(query)
   })
+
+  // Register the static route before /:taskId and keep the response fully
+  // resolved so the mascot does not need to duplicate threshold logic.
+  server.get(`${tasksPath}/status-summary`, async () => taskStatusSummaryService.get())
 
   server.get(`${tasksPath}/:taskId`, async (request) => {
     const { taskId } = parse(taskIdParamsSchema, request.params)

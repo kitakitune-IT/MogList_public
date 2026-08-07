@@ -19,6 +19,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@renderer/components/app/AppShell'
 import { ToastProvider } from '@renderer/components/feedback/ToastProvider'
 import { AnalysisReview } from '@renderer/pages/AnalysisReview'
+import { AnalysisSourceInputPage } from '@renderer/pages/AnalysisSourceInputPage'
 import { AnalyzingPage } from '@renderer/pages/AnalyzingPage'
 import { SettingsPage } from '@renderer/pages/SettingsPage'
 import { TaskCreatePage } from '@renderer/pages/TaskCreatePage'
@@ -48,6 +49,8 @@ export function App(): JSX.Element {
               <Route path="/tasks/new" element={<TaskCreatePage />} />
               <Route path="/tasks/:taskId" element={<TaskDetail />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/analyze/text" element={<AnalysisSourceInputPage kind="text" />} />
+              <Route path="/analyze/pdf" element={<AnalysisSourceInputPage kind="pdf" />} />
               <Route path="/analyzing" element={<AnalyzingPage />} />
               <Route path="/review/:analysisId" element={<AnalysisReview />} />
             </Routes>

@@ -43,12 +43,12 @@ export const ERROR_PRESENTATIONS: Record<ApiErrorCode, ErrorPresentation> = {
   },
   UNSUPPORTED_FILE_TYPE: {
     title: '対応していないファイル形式です',
-    description: 'PNG・JPG・JPEG・WEBP形式の画像を使用してください。',
+    description: 'PNG・JPG・JPEG・WEBP形式の画像、またはPDFを使用してください。',
     icon: FileWarning
   },
   FILE_TOO_LARGE: {
     title: 'ファイルサイズが大きすぎます',
-    description: '最大10MBまでの画像を使用してください。',
+    description: '最大10MBまでの画像またはPDFを使用してください。',
     icon: FileX2
   },
   OCR_FAILED: {
@@ -99,7 +99,7 @@ export const ERROR_PRESENTATIONS: Record<ApiErrorCode, ErrorPresentation> = {
   },
   API_KEY_NOT_CONFIGURED: {
     title: 'APIキーが未設定です',
-    description: '設定画面でGemini APIキーを保存してから画像解析を実行してください。',
+    description: '設定画面でGemini APIキーを保存してから課題解析を実行してください。',
     icon: ShieldAlert
   },
   API_KEY_INVALID: {
@@ -129,7 +129,7 @@ export const ERROR_PRESENTATIONS: Record<ApiErrorCode, ErrorPresentation> = {
   },
   ASSIGNMENT_NOT_FOUND: {
     title: '課題が見つかりません',
-    description: '課題または提出物が表示された画像を選択してください。',
+    description: '課題または提出物が含まれる画像・PDF・テキストを選択してください。',
     icon: ScanText
   },
   ANALYSIS_RESPONSE_INVALID: {

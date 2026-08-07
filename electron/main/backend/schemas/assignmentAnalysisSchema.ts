@@ -10,7 +10,23 @@ const fieldSchema = z.enum([
   'description'
 ])
 const nullableText = (max: number) => z.string().trim().min(1).max(max).nullable()
+const nullableSourceText = (max: number) => z
+  .string()
+  .max(max)
+  .refine((value) => value.trim().length > 0)
+  .nullable()
 const isoDateTime = z.string().datetime({ offset: true })
+
+export const MAX_ANALYSIS_TEXT_LENGTH = 100_000
+
+export const assignmentAnalysisTextInputSchema = z
+  .object({
+    text: z
+      .string()
+      .max(MAX_ANALYSIS_TEXT_LENGTH)
+      .refine((value) => value.trim().length > 0)
+  })
+  .strict()
 
 export const geminiAssignmentOutputSchema = z
   .object({
@@ -18,6 +34,7 @@ export const geminiAssignmentOutputSchema = z
     title: nullableText(300),
     subject: nullableText(200),
     deadline: isoDateTime.nullable(),
+    deadlineSourceText: nullableSourceText(1000),
     deadlineCandidates: z.array(
       z.object({ deadline: isoDateTime, confidence: confidenceSchema }).strict()
     ).max(10),
@@ -46,7 +63,7 @@ export const geminiAssignmentOutputSchema = z
   .strict()
 
 export const assignmentAnalysisResultSchema = geminiAssignmentOutputSchema
-  .omit({ assignmentFound: true })
+  .omit({ assignmentFound: true, deadlineSourceText: true })
   .extend({
     ambiguousFields: z.array(
       z
@@ -78,8 +95,17 @@ export const analysisIdParamsSchema = z.object({ analysisId: z.string().uuid() }
 export const analysisRecordSchema = z
   .object({
     id: z.string().uuid(),
-    imageFileName: z.string().regex(/^[0-9a-f-]{36}\.(?:png|jpg|webp)$/),
-    mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+    // Kept as imageFileName so existing version-1 image records remain readable.
+    // For new non-image records it stores the equally UUID-based source filename.
+    imageFileName: z.string().regex(/^[0-9a-f-]{36}\.(?:png|jpg|webp|pdf|txt)$/),
+    sourceKind: z.enum(['image', 'pdf', 'text']).optional(),
+    mimeType: z.enum([
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'application/pdf',
+      'text/plain'
+    ]),
     createdAt: isoDateTime,
     updatedAt: isoDateTime,
     status: z.enum(['completed', 'failed', 'processing']),
@@ -104,6 +130,7 @@ export const GEMINI_ASSIGNMENT_JSON_SCHEMA = {
     'title',
     'subject',
     'deadline',
+    'deadlineSourceText',
     'deadlineCandidates',
     'submissionMethod',
     'description',
@@ -116,6 +143,7 @@ export const GEMINI_ASSIGNMENT_JSON_SCHEMA = {
     title: { type: ['string', 'null'] },
     subject: { type: ['string', 'null'] },
     deadline: { type: ['string', 'null'], format: 'date-time' },
+    deadlineSourceText: { type: ['string', 'null'] },
     deadlineCandidates: {
       type: 'array',
       items: {

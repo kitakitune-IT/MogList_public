@@ -12,11 +12,16 @@ vi.mock('./client', () => ({
   httpClient: dependencies.httpClient
 }))
 vi.mock('@renderer/mocks/handlers/assignmentAnalysisHandlers', () => ({
-  mockAnalyzeAssignmentImage: dependencies.mocks.analyze,
+  mockAnalyzeAssignment: dependencies.mocks.analyze,
   mockRetryAnalysis: dependencies.mocks.retry
 }))
 
-import { ANALYSIS_REQUEST_TIMEOUT_MS, analyzeAssignmentImage, retryAnalysis } from './assignmentAnalysisApi'
+import {
+  ANALYSIS_REQUEST_TIMEOUT_MS,
+  analyzeAssignment,
+  analyzeAssignmentImage,
+  retryAnalysis
+} from './assignmentAnalysisApi'
 
 const analysis: AssignmentAnalysis = {
   id: 'e767515c-e805-4654-a844-c2c9e94ee8d8', status: 'completed', sourceImageUrl: 'http://127.0.0.1/image',
@@ -39,6 +44,34 @@ describe('assignment analysis API client', () => {
     expect(body.get('image')).toBe(file)
     expect(config).toEqual({ timeout: ANALYSIS_REQUEST_TIMEOUT_MS })
     expect(config.headers).toBeUndefined()
+  })
+
+  it('sends a PDF as the multipart file field without manually setting a boundary', async () => {
+    dependencies.httpClient.post.mockResolvedValue({ data: analysis })
+    const file = new File(['%PDF-1.7\n日本語'], '課題.pdf', { type: 'application/pdf' })
+    await analyzeAssignment({ kind: 'pdf', file })
+    const [url, body, config] = dependencies.httpClient.post.mock.calls[0]
+    expect(url).toBe('/assignment-analyses')
+    expect(body).toBeInstanceOf(FormData)
+    expect(body.get('file')).toBe(file)
+    expect(body.get('image')).toBeNull()
+    expect((body.get('file') as File).type).toBe('application/pdf')
+    expect(config).toEqual({ timeout: ANALYSIS_REQUEST_TIMEOUT_MS })
+    expect(config.headers).toBeUndefined()
+  })
+
+  it('sends text as application/json while preserving Japanese, full-width text, and newlines', async () => {
+    dependencies.httpClient.post.mockResolvedValue({ data: analysis })
+    const text = '情報セキュリティ演習\n提出期限：８月８日 ２３：５９'
+    await analyzeAssignment({ kind: 'text', text })
+    expect(dependencies.httpClient.post).toHaveBeenCalledWith(
+      '/assignment-analyses',
+      { text },
+      {
+        timeout: ANALYSIS_REQUEST_TIMEOUT_MS,
+        headers: { 'Content-Type': 'application/json' }
+      }
+    )
   })
 
   it('retries the exact analysis ID with the analysis-only timeout', async () => {
@@ -84,7 +117,7 @@ describe('assignment analysis API client', () => {
     const file = new File(['image'], 'assignment.png', { type: 'image/png' })
     await analyzeAssignmentImage(file)
     await retryAnalysis(analysis.id)
-    expect(dependencies.mocks.analyze).toHaveBeenCalledWith(file)
+    expect(dependencies.mocks.analyze).toHaveBeenCalledWith({ kind: 'image', file })
     expect(dependencies.mocks.retry).toHaveBeenCalledWith(analysis.id)
     expect(dependencies.httpClient.post).not.toHaveBeenCalled()
   })

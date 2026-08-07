@@ -21,7 +21,8 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import type { AssignmentAnalysis } from '@shared/types/api'
 import { taskFormSchema, type TaskFormValues } from '@renderer/schemas/taskForm'
-import { ImagePreview } from './ImagePreview'
+import type { PendingAnalysisSource } from '@renderer/stores/pendingAnalysisSourceStore'
+import { AnalysisSourcePreview } from './AnalysisSourcePreview'
 
 // 入力欄(input/textarea)に共通で使うTailwindクラス。モックのオレンジ枠に合わせている
 const inputClass =
@@ -29,19 +30,22 @@ const inputClass =
 
 interface AnalysisReviewFormProps {
   analysis: AssignmentAnalysis
+  source: PendingAnalysisSource
   defaultValues: TaskFormValues
   isSubmitting: boolean
   onSubmit: (values: TaskFormValues) => void
-  onChangeImage: () => void
+  onChangeSource: () => void
 }
 
 export function AnalysisReviewForm({
   analysis,
+  source,
   defaultValues,
   isSubmitting,
   onSubmit,
-  onChangeImage
+  onChangeSource
 }: AnalysisReviewFormProps): JSX.Element {
+  const changeLabel = source.kind === 'pdf' ? 'PDF変更' : source.kind === 'text' ? 'テキスト変更' : '画像変更'
   const {
     register,
     handleSubmit,
@@ -60,13 +64,13 @@ export function AnalysisReviewForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="grid gap-8 md:grid-cols-[320px_1fr]">
       <div className="space-y-4">
-        <ImagePreview src={analysis.sourceImageUrl} />
+        <AnalysisSourcePreview source={source} imageSrc={analysis.sourceImageUrl} />
         <button
           type="button"
-          onClick={onChangeImage}
+          onClick={onChangeSource}
           className="w-full rounded-xl bg-primary py-2.5 text-sm font-medium text-white transition hover:opacity-90"
         >
-          画像変更
+          {changeLabel}
         </button>
       </div>
 

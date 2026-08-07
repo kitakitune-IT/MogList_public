@@ -7,10 +7,14 @@ const state = vi.hoisted(() => ({
   mutate: vi.fn(),
   reset: vi.fn(),
   setCurrentAnalysis: vi.fn(),
-  setPendingImage: vi.fn(),
+  setPendingSource: vi.fn(),
   notifyMascotEvent: vi.fn(),
   delay: vi.fn(),
-  pendingImage: null as { file: File; previewUrl: string } | null
+  pendingSource: null as
+    | { kind: 'image'; file: File; previewUrl: string }
+    | { kind: 'pdf'; file: File }
+    | { kind: 'text'; text: string }
+    | null
 }))
 
 vi.mock('react-router-dom', async () => {
@@ -18,13 +22,13 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => state.navigate }
 })
 
-vi.mock('@renderer/stores/pendingImageStore', () => ({
-  usePendingImageStore: (selector: (value: {
-    pendingImage: typeof state.pendingImage
-    setPendingImage: typeof state.setPendingImage
+vi.mock('@renderer/stores/pendingAnalysisSourceStore', () => ({
+  usePendingAnalysisSourceStore: (selector: (value: {
+    pendingSource: typeof state.pendingSource
+    setPendingSource: typeof state.setPendingSource
   }) => unknown) => selector({
-    pendingImage: state.pendingImage,
-    setPendingImage: state.setPendingImage
+    pendingSource: state.pendingSource,
+    setPendingSource: state.setPendingSource
   })
 }))
 
@@ -34,7 +38,7 @@ vi.mock('@renderer/stores/analysisStore', () => ({
 }))
 
 vi.mock('@renderer/hooks/useAnalysis', () => ({
-  useAnalyzeImage: () => ({ mutateAsync: state.mutate, reset: state.reset })
+  useAnalyzeAssignment: () => ({ mutateAsync: state.mutate, reset: state.reset })
 }))
 
 vi.mock('@renderer/lib/delay', () => ({ delay: state.delay }))
@@ -59,10 +63,11 @@ beforeEach(() => {
   state.mutate.mockReset()
   state.reset.mockReset()
   state.setCurrentAnalysis.mockReset()
-  state.setPendingImage.mockReset()
+  state.setPendingSource.mockReset()
   state.notifyMascotEvent.mockReset().mockResolvedValue(undefined)
   state.delay.mockReset().mockResolvedValue(undefined)
-  state.pendingImage = {
+  state.pendingSource = {
+    kind: 'image',
     file: new File(['image'], 'assignment.png', { type: 'image/png' }),
     previewUrl: 'blob:test-image'
   }
@@ -79,6 +84,7 @@ describe('AnalyzingPage', () => {
     state.mutate.mockResolvedValue(completed)
     render(<AnalyzingPage />)
     expect(screen.getByText('もぐもぐ解析中…')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '解析中の画像' })).toBeInTheDocument()
     await waitFor(() => expect(state.setCurrentAnalysis).toHaveBeenCalledWith(completed))
     expect(state.navigate).toHaveBeenCalledWith(`/review/${completed.id}`, { replace: true })
     expect(state.delay).toHaveBeenCalledWith(MIN_ANALYSIS_MS)
@@ -89,6 +95,31 @@ describe('AnalyzingPage', () => {
     const notificationOrder = state.notifyMascotEvent.mock.invocationCallOrder.at(-1)!
     expect(storedOrder).toBeLessThan(navigateOrder)
     expect(navigateOrder).toBeLessThan(notificationOrder)
+  })
+
+  it.each([
+    {
+      label: 'PDF',
+      source: {
+        kind: 'pdf' as const,
+        file: new File(['%PDF-1.7\n日本語'], '課題.pdf', { type: 'application/pdf' })
+      },
+      testId: 'pdf-source-preview'
+    },
+    {
+      label: 'text',
+      source: { kind: 'text' as const, text: '課題本文\n提出期限：８月８日' },
+      testId: 'text-source-preview'
+    }
+  ])('sends $label through the common mutation and reaches the existing review', async ({ source, testId }) => {
+    state.pendingSource = source
+    state.mutate.mockResolvedValue(completed)
+    render(<AnalyzingPage />)
+
+    expect(screen.getByTestId(testId)).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    await waitFor(() => expect(state.mutate).toHaveBeenCalledWith(source))
+    expect(state.navigate).toHaveBeenCalledWith(`/review/${completed.id}`, { replace: true })
   })
 
   it('navigates to review when the success notification throws synchronously', async () => {
@@ -154,7 +185,7 @@ describe('AnalyzingPage', () => {
     render(<AnalyzingPage />)
     fireEvent.click(await screen.findByRole('button', { name: '設定画面へ移動' }))
     expect(state.setCurrentAnalysis).toHaveBeenLastCalledWith(null)
-    expect(state.setPendingImage).toHaveBeenCalledWith(null)
+    expect(state.setPendingSource).toHaveBeenCalledWith(null)
     expect(state.navigate).toHaveBeenCalledWith('/settings')
   })
 
@@ -169,7 +200,7 @@ describe('AnalyzingPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '画像選択へ戻る' }))
     expect(state.setCurrentAnalysis).toHaveBeenLastCalledWith(null)
-    expect(state.setPendingImage).toHaveBeenCalledWith(null)
+    expect(state.setPendingSource).toHaveBeenCalledWith(null)
     expect(state.navigate).toHaveBeenCalledWith('/')
   })
 
@@ -248,7 +279,7 @@ describe('AnalyzingPage', () => {
     }))
     render(<AnalyzingPage />)
     expect(await screen.findByText('不明なエラーが発生しました')).toBeInTheDocument()
-    expect(screen.getByText('画像解析に失敗しました。もう一度お試しください。')).toBeInTheDocument()
+    expect(screen.getByText('課題解析に失敗しました。もう一度お試しください。')).toBeInTheDocument()
     expect(screen.queryByText(/private|userData|stack/)).not.toBeInTheDocument()
   })
 })

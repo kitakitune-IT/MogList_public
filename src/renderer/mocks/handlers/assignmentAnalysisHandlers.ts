@@ -13,6 +13,7 @@
  */
 
 import { ApiError, type AssignmentAnalysis } from '@shared/types/api'
+import type { AssignmentAnalysisInput } from '@renderer/services/api/assignmentAnalysisApi'
 import { useMockSettingsStore } from '@renderer/stores/mockSettingsStore'
 import { MOCK_ANALYSES } from '../data/analyses'
 
@@ -37,9 +38,14 @@ function buildScenarioAnalysis(analysisId: string): AssignmentAnalysis {
 }
 
 /** analyzeAssignmentImage(実API)のモック版。呼び出すたびに新しい解析IDを発行する */
-export async function mockAnalyzeAssignmentImage(_file: File): Promise<AssignmentAnalysis> {
+export async function mockAnalyzeAssignment(_source: AssignmentAnalysisInput): Promise<AssignmentAnalysis> {
   await delay(900)
   return buildScenarioAnalysis(`mock-analysis-${Date.now()}`)
+}
+
+/** Compatibility wrapper for existing image-only callers. */
+export async function mockAnalyzeAssignmentImage(file: File): Promise<AssignmentAnalysis> {
+  return mockAnalyzeAssignment({ kind: 'image', file })
 }
 
 /** retryAnalysis(実API)のモック版。渡された解析IDをそのまま使う */
