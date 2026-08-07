@@ -74,7 +74,7 @@ describe('TaskCard labels and expansion', () => {
     expect(screen.getByText('LMSへ提出')).toBeInTheDocument()
     expect(screen.getByText('期限:')).toBeInTheDocument()
     expect(screen.getByText('08/08 23:59')).toBeInTheDocument()
-    expect(screen.getByText('元画像:')).toBeInTheDocument()
+    expect(screen.getByText('解析元:')).toBeInTheDocument()
     expect(screen.getByText('assignment.png')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '内容をすべて表示' })).not.toBeInTheDocument()
     expect(document.body.textContent).not.toContain(task.sourceImageUrl)
@@ -92,7 +92,7 @@ describe('TaskCard labels and expansion', () => {
     expect(screen.queryByText('科目:')).not.toBeInTheDocument()
     expect(screen.queryByText('提出方法:')).not.toBeInTheDocument()
     expect(screen.queryByText('内容:')).not.toBeInTheDocument()
-    expect(screen.getByText('元画像:')).toBeInTheDocument()
+    expect(screen.getByText('解析元:')).toBeInTheDocument()
     expect(screen.getByText('該当なし')).toBeInTheDocument()
   })
 

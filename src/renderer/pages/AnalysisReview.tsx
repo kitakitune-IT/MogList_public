@@ -8,23 +8,19 @@
  * - URLの `analysisId` と、ストアに保存されている `currentAnalysis` を突き合わせ、
  *   一致していれば解析結果を表示する。一致しない(=結果が無い、ウィンドウ再読み込み等で
  *   消えた)場合は「見つかりません」という案内を表示する
- * - `completedTask` が設定されたら、フォームの代わりに「登録完了」画面を表示する
- *   (別ルートへ移動せず、同じ画面内で状態を切り替えて完了画面にしている)
  * - `handleSubmit`: フォームの入力値から `CreateTaskInput` を組み立てて課題を登録する。
- *   登録に成功したら完了画面へ切り替え、待機中の画像もクリアする
+ *   登録に成功したら一覧へ遷移し、Reviewのunmount時に解析用stateをクリアする
  * - `handleChangeImage`: 「画像変更」ボタンで、この解析結果を破棄してタスク一覧へ戻る
  *   (別の画像をもぐたへドラッグ&ドロップ/スクショし直してもらう)
  * - 登録の成功/失敗を、トースト通知でユーザーに知らせる
  */
 
 import { ImageOff } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import type { Task } from '@shared/types/api'
 import { AnalysisReviewForm } from '@renderer/components/analysis/AnalysisReviewForm'
 import { EmptyState } from '@renderer/components/feedback/EmptyState'
 import { useToast } from '@renderer/components/feedback/ToastProvider'
-import { TaskRegisteredScreen } from '@renderer/components/task/TaskRegisteredScreen'
 import { mapAnalysisResultToFormValues } from '@renderer/features/analysis/mapAnalysisToFormValues'
 import { useCreateTask } from '@renderer/hooks/useTaskMutations'
 import { combineDeadline } from '@renderer/lib/deadline'
@@ -42,8 +38,19 @@ export function AnalysisReview(): JSX.Element {
   const pendingSource = usePendingAnalysisSourceStore((state) => state.pendingSource)
   const setPendingSource = usePendingAnalysisSourceStore((state) => state.setPendingSource)
   const createTaskMutation = useCreateTask()
-  // 登録が完了した課題(まだnullなら未登録=フォーム表示中)
-  const [completedTask, setCompletedTask] = useState<Task | null>(null)
+  const shouldCleanupAfterSave = useRef(false)
+  const submissionStarted = useRef(false)
+
+  // 保存成功後は先に一覧へ遷移し、Reviewが画面から外れた時点で一時stateを破棄する。
+  // stateを先に消してReviewを再renderすると、正常な保存でもfallbackが表示されるため。
+  useEffect(
+    () => () => {
+      if (!shouldCleanupAfterSave.current) return
+      setCurrentAnalysis(null)
+      setPendingSource(null)
+    },
+    [setCurrentAnalysis, setPendingSource]
+  )
 
   // URLのIDとストアに保存されている解析結果のIDが一致する時だけ、その結果を使う
   const analysis = currentAnalysis && currentAnalysis.id === analysisId ? currentAnalysis : null
@@ -68,21 +75,10 @@ export function AnalysisReview(): JSX.Element {
     )
   }
 
-  // 登録が完了していれば、フォームの代わりに完了画面を表示する
-  // (もぐた経由の登録なので、画像を促すヒント文は出さない)
-  if (completedTask) {
-    return (
-      <TaskRegisteredScreen
-        task={completedTask}
-        showHint={false}
-        onClose={() => navigate('/')}
-        onGoToList={() => navigate('/tasks')}
-      />
-    )
-  }
-
   // フォームの「登録」が押された時の処理
   const handleSubmit = (values: TaskFormValues): void => {
+    if (submissionStarted.current) return
+    submissionStarted.current = true
     createTaskMutation.mutate(
       {
         title: values.title,
@@ -96,14 +92,14 @@ export function AnalysisReview(): JSX.Element {
         analysisId: analysis.id
       },
       {
-        onSuccess: (task) => {
-          // 完了状態に切り替え、待機中だった画像の情報もクリアしておく
-          setCompletedTask(task)
-          setPendingSource(null)
-          // 主要状態の更新後、もぐたへ登録完了をbest-effortで伝える
+        onSuccess: () => {
+          shouldCleanupAfterSave.current = true
           notifyMascotEventSafely('task-registered')
+          // Back操作で破棄済みのReviewへ戻らないよう、履歴を置き換えて一覧へ移動する。
+          navigate('/tasks', { replace: true })
         },
         onError: () => {
+          submissionStarted.current = false
           showToast('課題の登録に失敗しました。もう一度お試しください。', 'error')
         }
       }

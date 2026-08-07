@@ -2,7 +2,7 @@
  * このファイルは何をするファイルか:
  * 課題一覧で使われる、課題1件分のカード表示コンポーネントです。
  * デザインモックアップ(task_card.png・完了タスク.png)に合わせ、状態アイコン・詳細・
- * 締切バッジ・元画像ファイル名・削除/編集ボタンを1枚のカードにまとめています。
+ * 締切バッジ・解析元ファイル名・削除/編集ボタンを1枚のカードにまとめています。
  *
  * このファイルの中でやっていること:
  * - `isDueSoon`(締切24時間以内、期限切れも含む)なら赤枠+炎アイコンにする
@@ -10,7 +10,7 @@
  * - 左の丸アイコンをクリックすると、完了/未完了をその場で切り替える
  *   (完了時は「どんぐり」アイコンに変わる)
  * - 締切を「MM/DD HH:mm」の丸いバッジで表示する(状態に応じて色を変える)
- * - `sourceImageName`(元画像のファイル名)をそのまま表示する(無ければ「該当なし」)
+ * - `sourceImageName`(解析元のファイル名)をそのまま表示する(無ければ「該当なし」)
  * - 鉛筆アイコン(編集)は課題の編集画面(/tasks/:taskId)へ、ゴミ箱アイコンは
  *   確認ダイアログを挟んでから削除する
  * - カード自体はボタン類以外どこを押しても何も起きない
@@ -188,7 +188,7 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
             </span>
             <span className="inline-flex min-w-0 max-w-[55%] items-center gap-1 text-xs text-muted">
               <ImageIcon className="h-3.5 w-3.5" />
-              <span className="shrink-0 font-semibold text-text-base/70">元画像:</span>
+              <span className="shrink-0 font-semibold text-text-base/70">解析元:</span>
               <span className="min-w-0 truncate" title={task.sourceImageName ?? undefined}>
                 {imageLabel}
               </span>

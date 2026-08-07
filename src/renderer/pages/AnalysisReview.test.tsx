@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   navigate: vi.fn(),
   showToast: vi.fn(),
   mutate: vi.fn(),
+  isPending: false,
   setCurrentAnalysis: vi.fn(),
   setPendingSource: vi.fn(),
   notifyMascotEvent: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock('@renderer/components/feedback/ToastProvider', () => ({
 }))
 
 vi.mock('@renderer/hooks/useTaskMutations', () => ({
-  useCreateTask: () => ({ mutate: state.mutate, isPending: false })
+  useCreateTask: () => ({ mutate: state.mutate, isPending: state.isPending })
 }))
 
 vi.mock('@renderer/stores/analysisStore', () => ({
@@ -57,8 +58,9 @@ vi.mock('@renderer/lib/notifyMascotEventSafely', () => ({
 }))
 
 vi.mock('@renderer/components/analysis/AnalysisReviewForm', () => ({
-  AnalysisReviewForm: ({ source, onSubmit, onChangeSource }: {
+  AnalysisReviewForm: ({ source, isSubmitting, onSubmit, onChangeSource }: {
     source: PendingAnalysisSource
+    isSubmitting: boolean
     onSubmit: (values: {
       title: string
       deadlineDate: string
@@ -71,6 +73,7 @@ vi.mock('@renderer/components/analysis/AnalysisReviewForm', () => ({
     <div data-testid={`review-${source.kind}`}>
       <button
         type="button"
+        disabled={isSubmitting}
         onClick={() => onSubmit({
           title: '暗号方式レポート',
           deadlineDate: '2026-08-08',
@@ -113,6 +116,8 @@ const analysis: AssignmentAnalysis = {
 beforeEach(() => {
   vi.clearAllMocks()
   state.currentAnalysis = analysis
+  state.pendingSource = null
+  state.isPending = false
 })
 
 describe('AnalysisReview shared registration flow', () => {
@@ -177,14 +182,76 @@ describe('AnalysisReview shared registration flow', () => {
     expect(state.notifyMascotEvent).toHaveBeenCalledWith('review-cancelled')
   })
 
-  it('clears the source after successful task creation', () => {
-    state.pendingSource = { kind: 'text', text: '課題本文' }
-    render(<AnalysisReview />)
+  it.each([
+    ['image', {
+      kind: 'image' as const,
+      file: new File(['image'], 'capture.png', { type: 'image/png' }),
+      previewUrl: 'blob:capture'
+    }],
+    ['pdf', {
+      kind: 'pdf' as const,
+      file: new File(['%PDF-'], '課題.pdf', { type: 'application/pdf' })
+    }],
+    ['text', { kind: 'text' as const, text: '課題本文' }]
+  ])('navigates saved %s analysis to the task list before cleanup', (_label, source) => {
+    state.pendingSource = source
+    const { unmount } = render(<AnalysisReview />)
     fireEvent.click(screen.getByRole('button', { name: '登録' }))
     const options = state.mutate.mock.calls[0][1] as { onSuccess: (task: Task) => void }
     const task = { id: 'task-id', title: '暗号方式レポート' } as Task
     act(() => options.onSuccess(task))
+
+    expect(state.navigate).toHaveBeenCalledWith('/tasks', { replace: true })
+    expect(screen.queryByText('解析結果が見つかりません')).not.toBeInTheDocument()
+    expect(state.setCurrentAnalysis).not.toHaveBeenCalled()
+    expect(state.setPendingSource).not.toHaveBeenCalled()
+
+    unmount()
+    expect(state.setCurrentAnalysis).toHaveBeenCalledWith(null)
     expect(state.setPendingSource).toHaveBeenCalledWith(null)
     expect(state.notifyMascotEvent).toHaveBeenCalledWith('task-registered')
+  })
+
+  it('keeps the review and source after failure, then allows retry', () => {
+    const source = { kind: 'text' as const, text: '課題本文' }
+    state.pendingSource = source
+    render(<AnalysisReview />)
+    const register = screen.getByRole('button', { name: '登録' })
+    fireEvent.click(register)
+    const options = state.mutate.mock.calls[0][1] as { onError: () => void }
+    act(() => options.onError())
+
+    expect(state.navigate).not.toHaveBeenCalled()
+    expect(state.setCurrentAnalysis).not.toHaveBeenCalled()
+    expect(state.setPendingSource).not.toHaveBeenCalled()
+    expect(state.currentAnalysis).toBe(analysis)
+    expect(state.pendingSource).toBe(source)
+    expect(screen.getByTestId('review-text')).toBeInTheDocument()
+    expect(state.showToast).toHaveBeenCalledWith(
+      '課題の登録に失敗しました。もう一度お試しください。',
+      'error'
+    )
+
+    fireEvent.click(register)
+    expect(state.mutate).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a second create mutation from repeated save clicks', () => {
+    state.pendingSource = { kind: 'text', text: '課題本文' }
+    render(<AnalysisReview />)
+    const register = screen.getByRole('button', { name: '登録' })
+    fireEvent.click(register)
+    fireEvent.click(register)
+    expect(state.mutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the direct-review fallback when analysis state is missing', () => {
+    state.currentAnalysis = null
+    state.pendingSource = null
+    render(<AnalysisReview />)
+    expect(screen.getByText('解析結果が見つかりません')).toBeInTheDocument()
+    expect(
+      screen.getByText('この解析結果は保持されていません。もう一度解析する資料を選択してください。')
+    ).toBeInTheDocument()
   })
 })
