@@ -18,8 +18,8 @@
  */
 
 import { format, parseISO } from 'date-fns'
-import { Clock, Flame, ImageIcon } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, ChevronUp, Clock, Flame, ImageIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Task } from '@shared/types/api'
 import acornIcon from '@renderer/assets/illustrations/acorn.png'
@@ -28,11 +28,13 @@ import editIcon from '@renderer/assets/icons/edit.png'
 import { ConfirmDialog } from '@renderer/components/feedback/ConfirmDialog'
 import { useToast } from '@renderer/components/feedback/ToastProvider'
 import { useDeleteTask, useUpdateTaskStatus } from '@renderer/hooks/useTaskMutations'
+import { useElementOverflow } from '@renderer/hooks/useElementOverflow'
 import { isDueSoon } from '@renderer/lib/taskStatus'
 
 export function TaskCard({ task }: { task: Task }): JSX.Element {
   const navigate = useNavigate()
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const deleteTaskMutation = useDeleteTask()
   const updateStatusMutation = useUpdateTaskStatus()
   const { showToast } = useToast()
@@ -44,6 +46,25 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
   // 完了タスク.pngに合わせ、完了したタスクだけ背景をオレンジ寄りの色にする
   const backgroundClass = isCompleted ? 'bg-[#FBE0B3]' : 'bg-surface'
   const imageLabel = task.sourceImageName ?? '該当なし'
+  const contentId = `task-card-content-${task.id}`
+  const descriptionOverflow = useElementOverflow<HTMLParagraphElement>(
+    task.description,
+    !expanded
+  )
+  const subjectOverflow = useElementOverflow<HTMLSpanElement>(task.subject, !expanded)
+  const submissionOverflow = useElementOverflow<HTMLSpanElement>(
+    task.submissionMethod,
+    !expanded
+  )
+  const canExpand =
+    expanded ||
+    descriptionOverflow.isOverflowing ||
+    subjectOverflow.isOverflowing ||
+    submissionOverflow.isOverflowing
+
+  useEffect(() => {
+    setExpanded(false)
+  }, [task.id, task.description, task.subject, task.submissionMethod])
 
   const handleDelete = (): void => {
     setConfirmDeleteOpen(false)
@@ -106,9 +127,55 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
             </div>
           </div>
 
-          {task.description && <p className="mt-1 truncate text-sm text-muted">{task.description}</p>}
-          {task.submissionMethod && (
-            <p className="mt-0.5 truncate text-sm text-muted">{task.submissionMethod}</p>
+          {(task.description || task.subject || task.submissionMethod) && (
+            <div id={contentId} className="mt-1.5 min-w-0">
+              {task.description && (
+                <div className="flex min-w-0 items-start gap-1.5 text-sm text-muted">
+                  <span className="shrink-0 text-xs font-semibold text-text-base/70">内容:</span>
+                  <p
+                    ref={descriptionOverflow.ref}
+                    className={
+                      expanded
+                        ? 'min-w-0 whitespace-pre-wrap break-words'
+                        : 'min-w-0 line-clamp-2'
+                    }
+                  >
+                    {task.description}
+                  </p>
+                </div>
+              )}
+
+              {(task.subject || task.submissionMethod) && (
+                <div className="mt-1 flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
+                  {task.subject && (
+                    <span className="flex min-w-0 max-w-full items-baseline gap-1">
+                      <span className="shrink-0 font-semibold text-text-base/70">科目:</span>
+                      <span
+                        ref={subjectOverflow.ref}
+                        title={task.subject}
+                        className={expanded ? 'min-w-0 break-words' : 'min-w-0 truncate'}
+                      >
+                        {task.subject}
+                      </span>
+                    </span>
+                  )}
+                  {task.submissionMethod && (
+                    <span className="flex min-w-0 max-w-full items-baseline gap-1">
+                      <span className="shrink-0 font-semibold text-text-base/70">
+                        提出方法:
+                      </span>
+                      <span
+                        ref={submissionOverflow.ref}
+                        title={task.submissionMethod}
+                        className={expanded ? 'min-w-0 break-words' : 'min-w-0 truncate'}
+                      >
+                        {task.submissionMethod}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -116,13 +183,36 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${badgeClass}`}
             >
               <Clock className="h-3.5 w-3.5" />
+              <span className="font-semibold">期限:</span>
               {format(parseISO(task.deadline), 'MM/dd HH:mm')}
             </span>
-            <span className="inline-flex items-center gap-1 text-xs text-muted">
+            <span className="inline-flex min-w-0 max-w-[55%] items-center gap-1 text-xs text-muted">
               <ImageIcon className="h-3.5 w-3.5" />
-              {imageLabel}
+              <span className="shrink-0 font-semibold text-text-base/70">元画像:</span>
+              <span className="min-w-0 truncate" title={task.sourceImageName ?? undefined}>
+                {imageLabel}
+              </span>
             </span>
           </div>
+
+          {canExpand && (
+            <div className="mt-1 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setExpanded((value) => !value)}
+                aria-expanded={expanded}
+                aria-controls={contentId}
+                aria-label={expanded ? '内容を折りたたむ' : '内容をすべて表示'}
+                className="rounded-full p-1 text-muted transition hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              >
+                {expanded ? (
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

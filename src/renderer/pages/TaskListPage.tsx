@@ -28,7 +28,7 @@ import { getTaskDisplayStatus } from '@renderer/lib/taskStatus'
 
 const TITLE_BY_FILTER: Record<TaskFilterKey, string> = {
   today: '今日のタスク',
-  all: 'すべてのタスク',
+  all: '未完了のタスク',
   incomplete: '未完了のタスク',
   completed: '完了したタスク',
   overdue: '期限切れのタスク',
@@ -37,7 +37,7 @@ const TITLE_BY_FILTER: Record<TaskFilterKey, string> = {
 
 const EMPTY_LABEL_BY_FILTER: Record<TaskFilterKey, string> = {
   today: '今日のタスクはありません',
-  all: 'タスクはありません',
+  all: '未完了のタスクはありません',
   incomplete: '未完了のタスクはありません',
   completed: '完了したタスクはありません',
   overdue: '期限切れのタスクはありません',

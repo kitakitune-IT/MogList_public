@@ -27,7 +27,7 @@ import { useSidebarStore } from '@renderer/stores/sidebarStore'
 // サイドバーに表示するフィルタ項目の一覧(この並び順で表示される)
 const FILTER_ITEMS: { key: TaskFilterKey; label: string }[] = [
   { key: 'today', label: '今日' },
-  { key: 'all', label: 'すべて' },
+  { key: 'all', label: '未完了' },
   { key: 'completed', label: '完了' },
   { key: 'overdue', label: '期限切れ' }
 ]
@@ -86,6 +86,7 @@ export function Sidebar(): JSX.Element {
             <Link
               key={key}
               to={`/tasks?filter=${key}`}
+              aria-label={`${label} ${count}`}
               className={`mx-2 mb-1 flex items-center justify-between rounded-xl px-4 py-3.5 text-base font-medium transition ${
                 isActive ? 'bg-[#6B4023] text-white' : 'text-text-base hover:bg-black/5'
               }`}
