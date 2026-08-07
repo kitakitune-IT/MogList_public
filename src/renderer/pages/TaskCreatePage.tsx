@@ -17,7 +17,7 @@
  */
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Calendar, Camera, Clock } from 'lucide-react'
+import { Camera } from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
@@ -31,6 +31,7 @@ import { mapAnalysisResultToFormValues } from '@renderer/features/analysis/mapAn
 import { useAnalyzeImage } from '@renderer/hooks/useAnalysis'
 import { useCreateTask } from '@renderer/hooks/useTaskMutations'
 import { combineDeadline } from '@renderer/lib/deadline'
+import { notifyMascotEventSafely } from '@renderer/lib/notifyMascotEventSafely'
 import { emptyTaskFormValues, taskFormSchema, type TaskFormValues } from '@renderer/schemas/taskForm'
 
 // 入力欄に共通で使うTailwindクラス(モックのオレンジ枠に合わせている)
@@ -119,7 +120,11 @@ export function TaskCreatePage(): JSX.Element {
         analysisId
       },
       {
-        onSuccess: (task) => setCompletedTask(task),
+        onSuccess: (task) => {
+          setCompletedTask(task)
+          // 主要状態の更新後、もぐたへ登録完了をbest-effortで伝える
+          notifyMascotEventSafely('task-registered')
+        },
         onError: () => showToast('登録に失敗しました。もう一度お試しください。', 'error')
       }
     )
@@ -227,30 +232,24 @@ export function TaskCreatePage(): JSX.Element {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-sm font-medium text-text-base">締切日</label>
-                <div className="relative">
-                  <input
-                    type="date"
-                    {...register('deadlineDate')}
-                    disabled={isAnalyzing}
-                    className={`${inputClass} pr-9`}
-                  />
-                  <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-                </div>
+                <input
+                  type="date"
+                  {...register('deadlineDate')}
+                  disabled={isAnalyzing}
+                  className={inputClass}
+                />
                 {errors.deadlineDate && (
                   <p className="mt-1 text-xs text-danger">{errors.deadlineDate.message}</p>
                 )}
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium text-text-base">締切時間</label>
-                <div className="relative">
-                  <input
-                    type="time"
-                    {...register('deadlineTime')}
-                    disabled={isAnalyzing}
-                    className={`${inputClass} pr-9`}
-                  />
-                  <Clock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-                </div>
+                <input
+                  type="time"
+                  {...register('deadlineTime')}
+                  disabled={isAnalyzing}
+                  className={inputClass}
+                />
                 {errors.deadlineTime && (
                   <p className="mt-1 text-xs text-danger">{errors.deadlineTime.message}</p>
                 )}
