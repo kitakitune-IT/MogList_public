@@ -28,6 +28,7 @@ import { TaskRegisteredScreen } from '@renderer/components/task/TaskRegisteredSc
 import { mapAnalysisResultToFormValues } from '@renderer/features/analysis/mapAnalysisToFormValues'
 import { useCreateTask } from '@renderer/hooks/useTaskMutations'
 import { combineDeadline } from '@renderer/lib/deadline'
+import { notifyMascotEventSafely } from '@renderer/lib/notifyMascotEventSafely'
 import type { TaskFormValues } from '@renderer/schemas/taskForm'
 import { useAnalysisStore } from '@renderer/stores/analysisStore'
 import { usePendingImageStore } from '@renderer/stores/pendingImageStore'
@@ -96,11 +97,11 @@ export function AnalysisReview(): JSX.Element {
       },
       {
         onSuccess: (task) => {
-          // もぐたへ「本当に登録が完了した」ことを伝え、お祝いの表情を再生させる
-          void window.mogulis.notifyMascotEvent('task-registered')
           // 完了状態に切り替え、待機中だった画像の情報もクリアしておく
           setCompletedTask(task)
           setPendingImage(null)
+          // 主要状態の更新後、もぐたへ登録完了をbest-effortで伝える
+          notifyMascotEventSafely('task-registered')
         },
         onError: () => {
           showToast('課題の登録に失敗しました。もう一度お試しください。', 'error')
@@ -111,11 +112,11 @@ export function AnalysisReview(): JSX.Element {
 
   // 「画像変更」ボタンが押された時の処理。この解析結果を破棄し、一覧へ戻る
   const handleChangeImage = (): void => {
-    // 登録せずに離脱するので、完了の表情のままにせず通常表情へ戻す(登録できた旨は伝えない)
-    void window.mogulis.notifyMascotEvent('review-cancelled')
     setCurrentAnalysis(null)
     setPendingImage(null)
     navigate('/tasks')
+    // 主要状態の更新と遷移後、もぐたを通常表情へbest-effortで戻す
+    notifyMascotEventSafely('review-cancelled')
   }
 
   return (

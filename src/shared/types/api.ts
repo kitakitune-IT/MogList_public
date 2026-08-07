@@ -170,12 +170,23 @@ export interface TaskListResponse {
 // APIサーバーの稼働状態(正常/不安定/停止)
 export type ApiHealthStatus = 'ok' | 'degraded' | 'down'
 
+export type StorageDataType = 'tasks' | 'settings' | 'analyses'
+
+export interface StorageRecoveryNotice {
+  dataType: StorageDataType
+  recovered: true
+  /** ISO 8601 datetime string */
+  recoveredAt: string
+  recoveryDataAvailable: true
+}
+
 // ヘルスチェックAPIのレスポンス。ダッシュボード等の接続状態表示に使う
 export interface ApiHealth {
   status: ApiHealthStatus
   version: string
   mode: 'mock' | 'live' // モックAPIか実APIかを表す
   checkedAt: string
+  storageRecoveries: StorageRecoveryNotice[]
 }
 
 // Gemini APIキーの設定状態。生のキーはAPIレスポンスに含めない。

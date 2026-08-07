@@ -2,7 +2,12 @@ import cors from '@fastify/cors'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { join } from 'node:path'
 import { BACKEND_API_PREFIX } from '@shared/constants'
-import { ApiError, type ApiErrorResponse, type ApiHealth } from '@shared/types/api'
+import {
+  ApiError,
+  type ApiErrorResponse,
+  type ApiHealth,
+  type StorageRecoveryNotice
+} from '@shared/types/api'
 import { SettingsRepository } from './repositories/settingsRepository'
 import { AnalysisRepository } from './repositories/analysisRepository'
 import { TaskRepository } from './repositories/taskRepository'
@@ -41,6 +46,7 @@ export async function createBackendServer(
 ): Promise<FastifyInstance> {
   const server = Fastify({ logger: options.logger ?? true })
   const allowedOrigins = new Set(options.allowedOrigins ?? [])
+  const storageRecoveries: StorageRecoveryNotice[] = []
 
   await server.register(cors, {
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -57,10 +63,13 @@ export async function createBackendServer(
     status: 'ok',
     version: options.version,
     mode: 'live',
-    checkedAt: new Date().toISOString()
+    checkedAt: new Date().toISOString(),
+    storageRecoveries: structuredClone(storageRecoveries)
   }))
 
-  const taskRepository = new TaskRepository(join(options.userDataPath, 'data', 'tasks.json'))
+  const taskRepository = new TaskRepository(join(options.userDataPath, 'data', 'tasks.json'), {
+    onRecovered: (notice) => storageRecoveries.push(notice)
+  })
   const settingsRepository = new SettingsRepository(
     join(options.userDataPath, 'data', 'settings.json')
   )

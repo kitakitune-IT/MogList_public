@@ -15,6 +15,7 @@ export async function mockGetHealth(): Promise<ApiHealth> {
     status: 'ok',
     version: 'mock-0.1.0',
     mode: 'mock',
-    checkedAt: new Date().toISOString()
+    checkedAt: new Date().toISOString(),
+    storageRecoveries: []
   }
 }

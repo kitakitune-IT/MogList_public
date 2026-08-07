@@ -68,12 +68,45 @@ export const taskSchema = z
   })
   .strict()
 
-export const taskFileSchema = z
+export const taskFileVersion1Schema = z
   .object({
     version: z.literal(1),
+    tasks: z.array(taskSchema.partial({ sourceImageName: true }))
+  })
+  .strict()
+
+export const taskFileSchema = z
+  .object({
+    version: z.literal(2),
     tasks: z.array(taskSchema)
   })
   .strict()
+
+const storedTaskFileSchema = z.discriminatedUnion('version', [
+  taskFileVersion1Schema,
+  taskFileSchema
+])
+
+export interface TaskFileMigration {
+  value: TaskFile
+  migrated: boolean
+}
+
+export function migrateTaskFile(value: unknown): TaskFileMigration {
+  const storedDocument = storedTaskFileSchema.parse(value)
+  if (storedDocument.version === 2) {
+    return { value: storedDocument, migrated: false }
+  }
+
+  const migratedDocument = taskFileSchema.parse({
+    version: 2,
+    tasks: storedDocument.tasks.map((task) => ({
+      ...task,
+      sourceImageName: task.sourceImageName ?? null
+    }))
+  })
+  return { value: migratedDocument, migrated: true }
+}
 
 export const createTaskSchema = z
   .object({
