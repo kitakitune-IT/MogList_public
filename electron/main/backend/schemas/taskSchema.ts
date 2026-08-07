@@ -152,4 +152,17 @@ export const taskListQuerySchema = z
   })
   .strict()
 
+export const taskStatusSummarySchema = z
+  .object({
+    status: z.enum(['empty', 'few', 'many', 'urgent']),
+    counts: z
+      .object({
+        incomplete: z.number().int().min(0),
+        dueWithin24Hours: z.number().int().min(0)
+      })
+      .strict()
+  })
+  .strict()
+
 export type TaskFile = z.infer<typeof taskFileSchema>
+export type TaskStatusSummary = z.infer<typeof taskStatusSummarySchema>

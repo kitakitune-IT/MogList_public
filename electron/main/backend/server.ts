@@ -20,6 +20,7 @@ import {
   type SecretEncryptionProvider
 } from './services/geminiApiKeyProvider'
 import { TaskService } from './services/taskService'
+import { TaskStatusSummaryService } from './services/taskStatusSummaryService'
 import { AtomicJsonStoreError } from './storage/atomicJsonStore'
 import { AnalysisImageStore, AnalysisImageStoreError } from './storage/analysisImageStore'
 import { AssignmentAnalysisService } from './services/assignmentAnalysisService'
@@ -105,7 +106,11 @@ export async function createBackendServer(
     settingsRepository,
     options.encryptionProvider ?? unavailableEncryptionProvider
   )
-  await registerTaskRoutes(server, new TaskService(taskRepository))
+  await registerTaskRoutes(
+    server,
+    new TaskService(taskRepository),
+    new TaskStatusSummaryService(taskRepository, options.now)
+  )
   await registerSettingsRoutes(server, geminiApiKeyProvider)
   registerAssignmentAnalysisRoutes(
     server,
