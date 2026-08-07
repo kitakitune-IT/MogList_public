@@ -75,16 +75,22 @@ export function TaskCreatePage(): JSX.Element {
   const runAnalysis = async (file: File): Promise<void> => {
     setIsAnalyzing(true)
     setAnalyzeFailed(false)
+    // ダッシュボードから画像を選ぶこのフローは、もぐたへドラッグ&ドロップしていないため
+    // もぐた側は「食べる」演出を経由しない。ここで明示的に解析中の表情へ切り替える
+    notifyMascotEventSafely('analyzing-started')
     try {
       const analysis = await analyzeMutation.mutateAsync(file)
       if (analysis.status !== 'completed' || !analysis.result) {
+        notifyMascotEventSafely('analyzing-failed')
         setAnalyzeFailed(true)
         return
       }
       setSourceImageUrl(analysis.sourceImageUrl)
       setAnalysisId(analysis.id)
       reset(mapAnalysisResultToFormValues(analysis.result))
+      notifyMascotEventSafely('analyzing-done')
     } catch {
+      notifyMascotEventSafely('analyzing-failed')
       setAnalyzeFailed(true)
     } finally {
       setIsAnalyzing(false)

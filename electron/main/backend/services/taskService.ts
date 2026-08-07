@@ -138,6 +138,11 @@ function matchesFilter(
       return task.status === 'completed'
     case 'overdue':
       return task.status === 'incomplete' && new Date(task.deadline) < now
+    case 'dueSoon':
+      return (
+        task.status === 'incomplete' &&
+        new Date(task.deadline).getTime() < now.getTime() + 24 * 60 * 60 * 1000
+      )
     case 'today':
       return task.status === 'incomplete' && isSameLocalDate(new Date(task.deadline), now)
     case 'thisWeek': {

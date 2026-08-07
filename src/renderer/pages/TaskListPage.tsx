@@ -32,6 +32,7 @@ const TITLE_BY_FILTER: Record<TaskFilterKey, string> = {
   incomplete: '未完了のタスク',
   completed: '完了したタスク',
   overdue: '期限切れのタスク',
+  dueSoon: '24時間以内のタスク',
   thisWeek: '今週のタスク'
 }
 
@@ -41,6 +42,7 @@ const EMPTY_LABEL_BY_FILTER: Record<TaskFilterKey, string> = {
   incomplete: '未完了のタスクはありません',
   completed: '完了したタスクはありません',
   overdue: '期限切れのタスクはありません',
+  dueSoon: '24時間以内のタスクはありません',
   thisWeek: '今週のタスクはありません'
 }
 

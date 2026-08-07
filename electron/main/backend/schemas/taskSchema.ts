@@ -143,7 +143,7 @@ export const updateTaskStatusSchema = z
 export const taskListQuerySchema = z
   .object({
     filter: z
-      .enum(['all', 'incomplete', 'completed', 'overdue', 'today', 'thisWeek'])
+      .enum(['all', 'incomplete', 'completed', 'overdue', 'dueSoon', 'today', 'thisWeek'])
       .default('all'),
     sort: z.enum(['deadlineAsc', 'createdAtDesc', 'subject']).default('deadlineAsc'),
     search: z.string().optional(),

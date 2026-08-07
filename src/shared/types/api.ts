@@ -147,8 +147,8 @@ export interface UpdateTaskInput {
 // 課題一覧の並び替え方法
 export type TaskSortKey = 'deadlineAsc' | 'createdAtDesc' | 'subject'
 
-// 課題一覧のフィルタ条件(すべて/未完了/完了/期限切れ/今日/今週)
-export type TaskFilterKey = 'all' | 'incomplete' | 'completed' | 'overdue' | 'today' | 'thisWeek'
+// 課題一覧のフィルタ条件(すべて/未完了/完了/期限切れ/24時間以内/今日/今週)
+export type TaskFilterKey = 'all' | 'incomplete' | 'completed' | 'overdue' | 'dueSoon' | 'today' | 'thisWeek'
 
 // 課題一覧を取得する時に指定できるクエリパラメータ
 export interface TaskListQuery {
