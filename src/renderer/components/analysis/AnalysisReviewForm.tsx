@@ -17,7 +17,6 @@
  */
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Calendar, Clock } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import type { AssignmentAnalysis } from '@shared/types/api'
@@ -81,18 +80,12 @@ export function AnalysisReviewForm({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1 block text-sm font-medium text-text-base">締切日</label>
-            <div className="relative">
-              <input type="date" {...register('deadlineDate')} className={`${inputClass} pr-9`} />
-              <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-            </div>
+            <input type="date" {...register('deadlineDate')} className={inputClass} />
             {errors.deadlineDate && <p className="mt-1 text-xs text-danger">{errors.deadlineDate.message}</p>}
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-text-base">締切時間</label>
-            <div className="relative">
-              <input type="time" {...register('deadlineTime')} className={`${inputClass} pr-9`} />
-              <Clock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-            </div>
+            <input type="time" {...register('deadlineTime')} className={inputClass} />
             {errors.deadlineTime && <p className="mt-1 text-xs text-danger">{errors.deadlineTime.message}</p>}
           </div>
         </div>
