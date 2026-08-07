@@ -35,6 +35,7 @@ export interface CreateBackendServerOptions {
   allowedOrigins?: readonly string[]
   logger?: boolean
   geminiClient?: GeminiAnalysisClient
+  now?: () => Date
 }
 
 /**
@@ -110,9 +111,13 @@ export async function createBackendServer(
     server,
     new AssignmentAnalysisService(
       analysisRepository,
-      new AnalysisImageStore(join(options.userDataPath, 'images')),
+      new AnalysisImageStore(
+        join(options.userDataPath, 'images'),
+        join(options.userDataPath, 'analysis-sources')
+      ),
       geminiApiKeyProvider,
-      options.geminiClient ?? new GoogleGeminiAnalysisClient()
+      options.geminiClient ?? new GoogleGeminiAnalysisClient(),
+      options.now
     )
   )
 
@@ -133,14 +138,14 @@ export async function createBackendServer(
     }
 
     if (error instanceof AnalysisImageStoreError) {
-      server.log.error({ err: error }, `Local analysis image ${error.operation} failed`)
+      server.log.error({ err: error }, `Local analysis source ${error.operation} failed`)
       const response: ApiErrorResponse = {
         error: {
           code: error.operation === 'read' ? 'STORAGE_READ_FAILED' : 'STORAGE_WRITE_FAILED',
           message:
             error.operation === 'read'
-              ? '解析画像を読み込めませんでした。'
-              : '解析画像を保存できませんでした。'
+              ? '解析元データを読み込めませんでした。'
+              : '解析元データを保存できませんでした。'
         }
       }
       return reply.code(500).send(response)
@@ -170,6 +175,22 @@ export async function createBackendServer(
         error: { code: 'VALIDATION_ERROR', message: '入力内容を確認してください。' }
       }
       return reply.code(422).send(response)
+    }
+
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ||
+        error.code === 'FST_ERR_CTP_BODY_TOO_LARGE')
+    ) {
+      const response: ApiErrorResponse = {
+        error:
+          error.code === 'FST_ERR_CTP_BODY_TOO_LARGE'
+            ? { code: 'FILE_TOO_LARGE', message: '入力サイズが上限を超えています。' }
+            : { code: 'VALIDATION_ERROR', message: 'Content-Typeを確認してください。' }
+      }
+      return reply.code(error.code === 'FST_ERR_CTP_BODY_TOO_LARGE' ? 413 : 422).send(response)
     }
 
     server.log.error({ err: error }, 'Unhandled backend error')

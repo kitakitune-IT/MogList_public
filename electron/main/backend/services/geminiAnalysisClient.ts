@@ -1,5 +1,6 @@
 import { ApiError as GoogleApiError, GoogleGenAI } from '@google/genai'
-import type { SupportedImageMimeType } from '../storage/analysisImageStore'
+import type { Part } from '@google/genai'
+import type { AnalysisInput } from './analysisInput'
 
 export const GEMINI_MODEL = 'gemini-3.6-flash'
 export const GEMINI_TIMEOUT_MS = 90_000
@@ -21,8 +22,7 @@ export class GeminiClientError extends Error {
 
 export interface GenerateAssignmentRequest {
   apiKey: string
-  image: Buffer
-  mimeType: SupportedImageMimeType
+  input: AnalysisInput
   prompt: string
   responseJsonSchema: unknown
 }
@@ -42,13 +42,11 @@ export class GoogleGeminiAnalysisClient implements GeminiAnalysisClient {
         contents: [
           {
             role: 'user',
-            parts: [
-              { inlineData: { data: request.image.toString('base64'), mimeType: request.mimeType } },
-              { text: request.prompt }
-            ]
+            parts: buildGeminiInputParts(request.input)
           }
         ],
         config: {
+          systemInstruction: request.prompt,
           responseMimeType: 'application/json',
           responseJsonSchema: request.responseJsonSchema,
           abortSignal: controller.signal,
@@ -68,6 +66,18 @@ export class GoogleGeminiAnalysisClient implements GeminiAnalysisClient {
       clearTimeout(timeout)
     }
   }
+}
+
+export function buildGeminiInputParts(input: AnalysisInput): Part[] {
+  if (input.kind === 'text') return [{ text: input.text }]
+  return [
+    {
+      inlineData: {
+        data: input.data.toString('base64'),
+        mimeType: input.mimeType
+      }
+    }
+  ]
 }
 
 function classifyGeminiError(error: unknown, aborted: boolean): GeminiClientError {
