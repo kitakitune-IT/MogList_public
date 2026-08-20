@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { format, parseISO } from 'date-fns'
-import { KeyRound, ShieldCheck, Trash2 } from 'lucide-react'
+import { KeyRound, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@renderer/components/feedback/ConfirmDialog'
 import { ErrorState } from '@renderer/components/feedback/ErrorState'
 import { LoadingState } from '@renderer/components/feedback/LoadingState'
@@ -10,12 +11,15 @@ import {
   useGeminiSettings,
   useSaveGeminiApiKey
 } from '@renderer/hooks/useGeminiSettings'
+import { useOnboardingStore } from '@renderer/stores/onboardingStore'
 
 const inputClass =
   'w-full rounded-xl border border-secondary/50 bg-surface px-3 py-2 text-sm text-text-base focus:border-primary focus:outline-none disabled:opacity-50'
 
 export function SettingsPage(): JSX.Element {
   const { showToast } = useToast()
+  const navigate = useNavigate()
+  const resetOnboarding = useOnboardingStore((state) => state.resetOnboarding)
   const settingsQuery = useGeminiSettings()
   const saveOperation = useSaveGeminiApiKey()
   const deleteMutation = useDeleteGeminiApiKey()
@@ -154,6 +158,28 @@ export function SettingsPage(): JSX.Element {
             </button>
           </div>
         </form>
+      </section>
+
+      <section className="flex items-center justify-between rounded-2xl border border-secondary/30 bg-surface p-5">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-primary/10 p-2 text-primary">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="font-semibold text-text-base">チュートリアル</h2>
+            <p className="mt-1 text-sm text-muted">もぐたが画面の使い方をもう一度案内します。</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            resetOnboarding()
+            navigate('/onboarding')
+          }}
+          className="shrink-0 rounded-full border border-primary/50 px-4 py-2 text-sm font-medium text-primary transition hover:bg-primary/5"
+        >
+          もう一度見る
+        </button>
       </section>
 
       <ConfirmDialog

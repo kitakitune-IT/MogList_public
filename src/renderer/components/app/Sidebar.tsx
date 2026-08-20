@@ -14,12 +14,15 @@
  *   該当する項目だけ塗りつぶし表示にする
  * - サイドバーの開閉(幅を広げる/狭める)をZustandストアで管理し、ボタンで切り替える
  * - 「設定」からGemini APIキー設定画面へ移動する
+ * - フィルタ一覧のすぐ下に、デザインモックアップ通りミニカレンダー(`TaskCalendar`)を埋め込む
+ *   (開いている時のみ。閉じている時は幅が足りないため表示しない)
  */
 
 import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import type { TaskFilterKey } from '@shared/types/api'
 import logo from '@renderer/assets/logo.png'
+import { TaskCalendar } from '@renderer/components/task/TaskCalendar'
 import { useTasks } from '@renderer/hooks/useTasks'
 import { getTaskDisplayStatus } from '@renderer/lib/taskStatus'
 import { useSidebarStore } from '@renderer/stores/sidebarStore'
@@ -79,7 +82,7 @@ export function Sidebar(): JSX.Element {
         </button>
       </div>
 
-      <nav className="flex-1">
+      <nav>
         {FILTER_ITEMS.map(({ key, label }) => {
           const isActive = activeFilter === key
           const count = countByFilter[key] ?? 0
@@ -88,6 +91,7 @@ export function Sidebar(): JSX.Element {
               key={key}
               to={`/tasks?filter=${key}`}
               aria-label={`${label} ${count}`}
+              data-onboarding-id={`sidebar-filter-${key}`}
               className={`mx-2 mb-1 flex items-center justify-between rounded-xl px-4 py-3.5 text-base font-medium transition ${
                 isActive ? 'bg-[#6B4023] text-white' : 'text-text-base hover:bg-black/5'
               }`}
@@ -107,9 +111,18 @@ export function Sidebar(): JSX.Element {
         })}
       </nav>
 
+      {isOpen && (
+        <div data-onboarding-id="sidebar-calendar">
+          <TaskCalendar />
+        </div>
+      )}
+
+      <div className="flex-1" />
+
       <div className="px-2 py-4">
         <Link
           to="/settings"
+          data-onboarding-id="sidebar-settings"
           className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${
             location.pathname === '/settings' ? 'bg-primary text-white' : 'text-text-base hover:bg-black/5'
           }`}

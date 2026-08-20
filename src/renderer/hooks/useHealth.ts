@@ -6,7 +6,9 @@
  * このファイルの中でやっていること:
  * - `getHealth()` を呼び出す
  * - `staleTime: 30秒` → 取得結果を30秒間は「新鮮」とみなし、無駄な再取得をしない
- * - `refetchInterval: 60秒` → 60秒ごとに自動で再取得し、接続状態の変化を検知する
+ * - 固定間隔のポーリング(refetchInterval)は行わない。内蔵バックエンドの起動/停止は
+ *   mainプロセスから`onBackendStatus`でpushされ、そのタイミングだけ
+ *   `App.tsx`の`BackendStatusListener`がこのクエリを無効化して再取得させる
  */
 
 import { useQuery } from '@tanstack/react-query'
@@ -17,7 +19,6 @@ export function useHealth() {
   return useQuery({
     queryKey: queryKeys.health(),
     queryFn: getHealth,
-    staleTime: 30_000,
-    refetchInterval: 60_000
+    staleTime: 30_000
   })
 }

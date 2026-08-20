@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { BACKEND_HOST, BACKEND_PORT } from '@shared/constants'
 import { createBackendServer } from './server'
+import { backendStatusEvents } from './taskEvents'
 import type { SecretEncryptionProvider } from './services/geminiApiKeyProvider'
 
 export interface StartBackendOptions {
@@ -37,9 +38,11 @@ export async function startBackend(options: StartBackendOptions): Promise<Fastif
     try {
       await server.listen({ host: BACKEND_HOST, port: BACKEND_PORT })
       backend = server
+      backendStatusEvents.emit('status', 'ok')
       return server
     } catch (error) {
       await server.close().catch(() => undefined)
+      backendStatusEvents.emit('status', 'down')
       throw error
     }
   })()
@@ -67,6 +70,7 @@ export async function stopBackend(): Promise<void> {
     const server = backend
     backend = null
     if (server) await server.close()
+    backendStatusEvents.emit('status', 'down')
   })()
 
   try {

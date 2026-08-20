@@ -21,13 +21,16 @@ import { ToastProvider } from '@renderer/components/feedback/ToastProvider'
 import { AnalysisReview } from '@renderer/pages/AnalysisReview'
 import { AnalysisSourceInputPage } from '@renderer/pages/AnalysisSourceInputPage'
 import { AnalyzingPage } from '@renderer/pages/AnalyzingPage'
+import { OnboardingPage } from '@renderer/pages/OnboardingPage'
 import { SettingsPage } from '@renderer/pages/SettingsPage'
 import { TaskCreatePage } from '@renderer/pages/TaskCreatePage'
 import { TaskDetail } from '@renderer/pages/TaskDetail'
 import { TaskListPage } from '@renderer/pages/TaskListPage'
 import { NavigateListener } from './NavigateListener'
+import { OnboardingRedirect } from './OnboardingRedirect'
 import { PendingImageListener } from './PendingImageListener'
 import { queryClient } from './queryClient'
+import { RealtimeSyncListener } from './RealtimeSyncListener'
 
 export function App(): JSX.Element {
   return (
@@ -41,10 +44,15 @@ export function App(): JSX.Element {
           <NavigateListener />
           {/* メインプロセスからの「この画像を解析して」通知を監視する */}
           <PendingImageListener />
+          {/* メインプロセスからのリアルタイムpush(課題変更・バックエンド状態)を監視する */}
+          <RealtimeSyncListener />
+          {/* 初回起動時、まだチュートリアルを見ていなければ自動で/onboardingへ移動する */}
+          <OnboardingRedirect />
           {/* サイドバー+トップバー+本文、という共通レイアウト */}
           <AppShell>
             <Routes>
               <Route path="/" element={<Navigate to="/tasks?filter=all" replace />} />
+              <Route path="/onboarding" element={<OnboardingPage />} />
               <Route path="/tasks" element={<TaskListPage />} />
               <Route path="/tasks/new" element={<TaskCreatePage />} />
               <Route path="/tasks/:taskId" element={<TaskDetail />} />

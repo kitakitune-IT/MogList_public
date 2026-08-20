@@ -41,7 +41,7 @@ export function createTray(): Tray {
 
   // 万が一画像の読み込みに失敗した場合(isEmpty)は、空のアイコンで代用してクラッシュを防ぐ
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon)
-  tray.setToolTip('MoguLis - 課題管理')
+  tray.setToolTip('moglist - 課題管理')
 
   // 右クリックで表示されるコンテキストメニューを作成する
   const menu = Menu.buildFromTemplate([

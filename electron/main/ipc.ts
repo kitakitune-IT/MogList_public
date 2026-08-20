@@ -27,18 +27,22 @@
  *   ウィンドウと重なっていれば「ドロップされた」とみなす方式にしている
  */
 
-import { app, desktopCapturer, ipcMain, Notification, screen } from 'electron'
+import { app, desktopCapturer, ipcMain, Notification, screen, shell } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { MascotTaskTier } from '@shared/constants'
 import type { PendingImagePayload, ScreenCaptureResult } from '@shared/types/electron'
+import { backendStatusEvents, taskEvents, type BackendStatus } from './backend/taskEvents'
 import { getDroppedFileExtension } from './droppedFileExtension'
 import {
   createMainWindow,
   createMascotWindow,
   createOverlayWindow,
   createScreenshotPreviewWindow,
+  getMainWindow,
   getMascotWindow,
-  getScreenshotPreviewWindow
+  getScreenshotPreviewWindow,
+  resizeMascotWindowForTier
 } from './windows'
 
 /**
@@ -62,6 +66,13 @@ function sendToMainWindowWhenReady(channel: string, payload: unknown): void {
 /** Windowsのパス(バックスラッシュ区切り)を file:// URL 形式に変換する */
 function toFileUrl(filePath: string): string {
   return `file://${filePath.replace(/\\/g, '/')}`
+}
+
+/** メインウィンドウ・もぐたウィンドウの両方(存在していれば)へ同じIPCメッセージを送る */
+function broadcastToAllWindows(channel: string, payload?: unknown): void {
+  for (const win of [getMainWindow(), getMascotWindow()]) {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+  }
 }
 
 /** アプリ起動時に一度だけ呼び出し、preloadから使えるすべてのIPCハンドラを登録する */
@@ -132,6 +143,14 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('mogulis:get-mascot-position', async () => {
     const [x, y] = getMascotWindow()?.getPosition() ?? [0, 0]
     return { x, y }
+  })
+
+  // 既定のブラウザで外部URLを開く(チュートリアルの案内リンク等)。
+  // http(s)以外(file:/javascript:等)は安全のため拒否する
+  ipcMain.handle('mogulis:open-external', async (_event, url: string) => {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return
+    await shell.openExternal(url)
   })
 
   // OSのデスクトップ通知を表示する
@@ -211,6 +230,22 @@ export function registerIpcHandlers(): void {
     // もぐたウィンドウへ「食べ終わった」ことを伝え、食べる演出を再生させる
     mascotWindow.webContents.send('mogulis:screenshot-eaten')
     return { dropped: true }
+  })
+
+  // タスクtierに応じてもぐたウィンドウの大きさを変える
+  ipcMain.handle('mogulis:resize-mascot-window', async (_event, tier: MascotTaskTier) => {
+    resizeMascotWindowForTier(tier)
+  })
+
+  // 課題データが変更された(作成/更新/状態切替/削除)ことを、全ウィンドウへ即座にpushする。
+  // ポーリングの代わりに、TaskServiceがミューテーション成功直後に発行するイベントを購読する。
+  taskEvents.on('changed', () => {
+    broadcastToAllWindows('mogulis:data-changed')
+  })
+
+  // 内蔵バックエンドの起動/停止を、全ウィンドウへ即座にpushする(/healthポーリングの代わり)
+  backendStatusEvents.on('status', (status: BackendStatus) => {
+    broadcastToAllWindows('mogulis:backend-status', status)
   })
 
   // プレビューウィンドウが実際にドラッグされている間、もぐた側へ伝える。

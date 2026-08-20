@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@renderer/components/feedback/ToastProvider'
 
@@ -38,9 +39,11 @@ beforeEach(() => {
 
 function renderPage(): void {
   render(
-    <ToastProvider>
-      <SettingsPage />
-    </ToastProvider>
+    <MemoryRouter>
+      <ToastProvider>
+        <SettingsPage />
+      </ToastProvider>
+    </MemoryRouter>
   )
 }
 

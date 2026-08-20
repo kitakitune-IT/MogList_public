@@ -29,17 +29,22 @@ const STATE_ANIMATION_CLASS: Record<MascotState, string> = {
 interface MascotCharacterProps {
   state: MascotState
   imageSrc?: string
+  /** よしよし(petting)中かどうか。カーソルの形を手のひらに変えるために使う */
+  isPetting?: boolean
   onMouseDown?: (event: MouseEvent) => void
   onMouseEnter?: () => void
   onMouseLeave?: () => void
+  onMouseMove?: (event: MouseEvent) => void
 }
 
 export function MascotCharacter({
   state,
   imageSrc,
+  isPetting = false,
   onMouseDown,
   onMouseEnter,
-  onMouseLeave
+  onMouseLeave,
+  onMouseMove
 }: MascotCharacterProps): JSX.Element {
   return (
     <div
@@ -49,7 +54,10 @@ export function MascotCharacter({
       onMouseDown={onMouseDown}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`h-full w-full origin-bottom cursor-pointer select-none transition-transform duration-200 ${STATE_ANIMATION_CLASS[state]}`}
+      onMouseMove={onMouseMove}
+      className={`h-full w-full origin-bottom select-none transition-transform duration-200 ${
+        isPetting ? 'cursor-grabbing' : 'cursor-grab'
+      } ${STATE_ANIMATION_CLASS[state]}`}
     >
       <img
         src={imageSrc ?? MASCOT_IMAGES[state]}

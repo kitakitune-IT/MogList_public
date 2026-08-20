@@ -53,3 +53,20 @@ export const MASCOT_WINDOW_SIZE = { width: 200, height: 460 } as const
 
 // マスコットキャラクター本体の表示サイズ
 export const MASCOT_CHARACTER_SIZE = { width: 180, height: 180 } as const
+
+/**
+ * タスク状況(tier)。main(ウィンドウサイズ決定)とrenderer(表情・吹き出し)の
+ * 両方で使うため、共有定数側に定義する。
+ */
+export type MascotTaskTier = 'task0' | 'task1to3' | 'task4plus' | 'overdue'
+
+/**
+ * タスク量に応じて、もぐたウィンドウ/キャラクターを何倍のサイズで表示するか。
+ * MASCOT_WINDOW_SIZE / MASCOT_CHARACTER_SIZE を基準(1.0)とした倍率。
+ */
+export const MASCOT_TIER_SIZE_SCALE: Record<MascotTaskTier, number> = {
+  task0: 1.0,
+  task1to3: 1.08,
+  task4plus: 1.18,
+  overdue: 1.18
+}
