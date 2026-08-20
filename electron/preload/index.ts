@@ -92,7 +92,23 @@ const api: MoguLisDesktopAPI = {
       callback(mascotEvent)
     ipcRenderer.on('mogulis:mascot-event', listener)
     return () => ipcRenderer.removeListener('mogulis:mascot-event', listener)
-  }
+  },
+  // 課題データがどこかで変更された直後の通知を購読する(ポーリングの代わり)
+  onDataChanged: (callback) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('mogulis:data-changed', listener)
+    return () => ipcRenderer.removeListener('mogulis:data-changed', listener)
+  },
+  // 内蔵バックエンドの稼働状態の変化を購読する(ポーリングの代わり)
+  onBackendStatus: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, status: 'ok' | 'down'): void => callback(status)
+    ipcRenderer.on('mogulis:backend-status', listener)
+    return () => ipcRenderer.removeListener('mogulis:backend-status', listener)
+  },
+  // タスクtierに応じてもぐたウィンドウの大きさを変える
+  resizeMascotWindow: (tier) => ipcRenderer.invoke('mogulis:resize-mascot-window', tier),
+  // OSの既定のブラウザで外部URLを開く
+  openExternal: (url) => ipcRenderer.invoke('mogulis:open-external', url)
 }
 
 // 範囲選択オーバーレイウィンドウ専用の、小さな機能セット

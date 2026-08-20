@@ -9,6 +9,7 @@ import {
   type UpdateTaskInput
 } from '@shared/types/api'
 import { TaskRepository } from '../repositories/taskRepository'
+import { taskEvents } from '../taskEvents'
 
 export class TaskService {
   constructor(private readonly repository: TaskRepository) {}
@@ -31,7 +32,9 @@ export class TaskService {
       createdAt: now,
       updatedAt: now
     }
-    return this.repository.insert(task)
+    const inserted = await this.repository.insert(task)
+    taskEvents.emit('changed')
+    return inserted
   }
 
   async list(
@@ -93,6 +96,7 @@ export class TaskService {
       }
     })
     if (!updated) throw taskNotFound()
+    taskEvents.emit('changed')
     return updated
   }
 
@@ -103,11 +107,13 @@ export class TaskService {
       updatedAt: new Date().toISOString()
     }))
     if (!updated) throw taskNotFound()
+    taskEvents.emit('changed')
     return updated
   }
 
   async delete(taskId: string): Promise<void> {
     if (!(await this.repository.remove(taskId))) throw taskNotFound()
+    taskEvents.emit('changed')
   }
 }
 
@@ -146,6 +152,7 @@ function matchesFilter(
     case 'today':
       return task.status === 'incomplete' && isSameLocalDate(new Date(task.deadline), now)
     case 'thisWeek': {
+      if (task.status !== 'incomplete') return false
       const deadline = new Date(task.deadline)
       const start = startOfLocalWeek(now)
       const end = new Date(start)

@@ -15,6 +15,7 @@
  * - タスクが無い時は、もぐたのイラスト付きの空状態を表示する
  */
 
+import { isSameDay, parseISO } from 'date-fns'
 import { Filter, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -25,6 +26,7 @@ import { LoadingState } from '@renderer/components/feedback/LoadingState'
 import { TaskList } from '@renderer/components/task/TaskList'
 import { useTasks } from '@renderer/hooks/useTasks'
 import { getTaskDisplayStatus } from '@renderer/lib/taskStatus'
+import { useCalendarSelectionStore } from '@renderer/stores/calendarSelectionStore'
 
 const TITLE_BY_FILTER: Record<TaskFilterKey, string> = {
   today: '今日のタスク',
@@ -57,6 +59,9 @@ export function TaskListPage(): JSX.Element {
   const filter = (searchParams.get('filter') as TaskFilterKey | null) ?? 'all'
   const [sort, setSort] = useState<TaskSortKey>('deadlineAsc')
   const [sortMenuOpen, setSortMenuOpen] = useState(false)
+  // サイドバーのミニカレンダーで選んだ日付(選択中はその日締切のタスクだけに絞り込む)
+  const selectedDate = useCalendarSelectionStore((state) => state.selectedDate)
+  const setSelectedDate = useCalendarSelectionStore((state) => state.setSelectedDate)
 
   // 「すべて」は完了・期限切れを含まないため、バックエンドから多めに取得してから絞り込む
   const { data, isLoading, isError, error, refetch } = useTasks({
@@ -64,48 +69,63 @@ export function TaskListPage(): JSX.Element {
     sort,
     pageSize: filter === 'all' ? 200 : undefined
   })
-  const tasks: Task[] = data
+  const baseTasks: Task[] = data
     ? filter === 'all'
       ? data.tasks.filter((task) => getTaskDisplayStatus(task) === 'incomplete')
       : data.tasks
     : []
+  // カレンダーで日付を選んでいる時は、その日が締切のタスクだけに絞り込む
+  const tasks = selectedDate
+    ? baseTasks.filter((task) => isSameDay(parseISO(task.deadline), selectedDate))
+    : baseTasks
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold text-text-base">{TITLE_BY_FILTER[filter]}</h1>
 
-        {/* 並び替えドロップダウン(モックの「日付順」ピルボタンに相当) */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setSortMenuOpen((open) => !open)}
-            className="flex items-center gap-1.5 rounded-full border border-primary/50 px-4 py-1.5 text-xs font-medium text-text-base transition hover:bg-primary/5"
-          >
-            <Filter className="h-3.5 w-3.5" />
-            {SORTS.find((item) => item.key === sort)?.label}
-          </button>
-          {sortMenuOpen && (
-            <div className="absolute right-0 z-10 mt-1 w-40 rounded-xl border border-secondary/40 bg-surface py-1 shadow-md">
-              {SORTS.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    setSort(item.key)
-                    setSortMenuOpen(false)
-                  }}
-                  className={`block w-full px-3 py-1.5 text-left text-xs transition hover:bg-background ${
-                    item.key === sort ? 'font-semibold text-primary' : 'text-text-base'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="flex items-center gap-2">
+          {/* 並び替えドロップダウン(モックの「日付順」ピルボタンに相当) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setSortMenuOpen((open) => !open)}
+              className="flex items-center gap-1.5 rounded-full border border-primary/50 px-4 py-1.5 text-xs font-medium text-text-base transition hover:bg-primary/5"
+            >
+              <Filter className="h-3.5 w-3.5" />
+              {SORTS.find((item) => item.key === sort)?.label}
+            </button>
+            {sortMenuOpen && (
+              <div className="absolute right-0 z-10 mt-1 w-40 rounded-xl border border-secondary/40 bg-surface py-1 shadow-md">
+                {SORTS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setSort(item.key)
+                      setSortMenuOpen(false)
+                    }}
+                    className={`block w-full px-3 py-1.5 text-left text-xs transition hover:bg-background ${
+                      item.key === sort ? 'font-semibold text-primary' : 'text-text-base'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {selectedDate && (
+        <p className="text-xs text-muted">
+          {selectedDate.getMonth() + 1}月{selectedDate.getDate()}日のタスクだけを表示中。
+          <button type="button" onClick={() => setSelectedDate(null)} className="ml-1 underline">
+            絞り込みを解除
+          </button>
+        </p>
+      )}
 
       {isLoading && <LoadingState label="タスクを読み込み中…" />}
       {isError && <ErrorState error={error} onRetry={() => refetch()} />}
@@ -123,6 +143,7 @@ export function TaskListPage(): JSX.Element {
       <Link
         to="/tasks/new"
         aria-label="タスクを追加"
+        data-onboarding-id="add-task-button"
         className="fixed bottom-8 right-8 flex h-14 w-14 items-center justify-center rounded-full bg-[#6B4023] text-white shadow-lg transition hover:opacity-90"
       >
         <Plus className="h-6 w-6" />

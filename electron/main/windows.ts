@@ -16,7 +16,7 @@
 
 import { app, BrowserWindow, screen } from 'electron'
 import path from 'node:path'
-import { MASCOT_WINDOW_SIZE } from '@shared/constants'
+import { MASCOT_TIER_SIZE_SCALE, MASCOT_WINDOW_SIZE, type MascotTaskTier } from '@shared/constants'
 
 // メインウィンドウとマスコットウィンドウは、アプリ全体で1つだけ存在させたいので
 // モジュールの外側(グローバル)の変数として保持しておく
@@ -125,6 +125,29 @@ export function createMainWindow(): BrowserWindow {
   return mainWindow
 }
 
+/**
+ * タスクtierごとの倍率(MASCOT_TIER_SIZE_SCALE)を適用した、もぐたウィンドウの
+ * サイズと、右下アンカーを保つ位置を計算する。
+ */
+function mascotBoundsForTier(tier: MascotTaskTier): { width: number; height: number; x: number; y: number } {
+  const scale = MASCOT_TIER_SIZE_SCALE[tier]
+  const width = Math.round(MASCOT_WINDOW_SIZE.width * scale)
+  const height = Math.round(MASCOT_WINDOW_SIZE.height * scale)
+  const primaryDisplay = screen.getPrimaryDisplay()
+  const { width: sw, height: sh, x: ox, y: oy } = primaryDisplay.workArea
+  const x = ox + sw - width - 24
+  const y = oy + sh - height - 24
+  return { width, height, x, y }
+}
+
+/** タスクtierに応じて、既存のもぐたウィンドウの大きさ・位置を変える(右下アンカーを保つ) */
+export function resizeMascotWindowForTier(tier: MascotTaskTier): void {
+  const win = mascotWindow
+  if (!win || win.isDestroyed()) return
+  const { width, height, x, y } = mascotBoundsForTier(tier)
+  win.setBounds({ width, height, x, y })
+}
+
 /** デスクトップに常駐する「もぐた」のウィンドウを作成する */
 export function createMascotWindow(): BrowserWindow {
   if (mascotWindow && !mascotWindow.isDestroyed()) {
@@ -132,15 +155,12 @@ export function createMascotWindow(): BrowserWindow {
   }
 
   // メイン画面(プライマリディスプレイ)の作業領域(タスクバーを除いた範囲)を取得し、
-  // その右下に少し余白(24px)を空けてウィンドウを配置する
-  const primaryDisplay = screen.getPrimaryDisplay()
-  const { width: sw, height: sh, x: ox, y: oy } = primaryDisplay.workArea
-  const x = ox + sw - MASCOT_WINDOW_SIZE.width - 24
-  const y = oy + sh - MASCOT_WINDOW_SIZE.height - 24
+  // その右下に少し余白(24px)を空けてウィンドウを配置する(初期表示はtask0サイズ)
+  const { width, height, x, y } = mascotBoundsForTier('task0')
 
   mascotWindow = new BrowserWindow({
-    width: MASCOT_WINDOW_SIZE.width,
-    height: MASCOT_WINDOW_SIZE.height,
+    width,
+    height,
     x,
     y,
     frame: false, // タイトルバーや枠を非表示にする

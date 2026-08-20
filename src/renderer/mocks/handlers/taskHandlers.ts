@@ -92,7 +92,7 @@ export function matchesMockTaskFilter(task: Task, filter: NonNullable<TaskListQu
     case 'today':
       return task.status === 'incomplete' && isDeadlineToday(task.deadline)
     case 'thisWeek':
-      return isDeadlineThisWeek(task.deadline)
+      return task.status === 'incomplete' && isDeadlineThisWeek(task.deadline)
     default:
       return true
   }

@@ -16,6 +16,8 @@
  * - `declare global` で、TypeScript上で `window.mogulis` にアクセスできるようにする
  */
 
+import type { MascotTaskTier } from '@shared/constants'
+
 // スクリーンショット撮影結果(保存先ファイルパスとURL)の型
 export interface ScreenCaptureResult {
   /** file:// URL of the captured (and cropped) PNG image */
@@ -144,6 +146,28 @@ export interface MoguLisDesktopAPI {
   /** Subscribes to lifecycle events forwarded to the mascot window. Returns an unsubscribe fn. */
   // (もぐたウィンドウへ中継されたライフサイクルイベントを購読する。戻り値の関数で購読解除できる)
   onMascotEvent(callback: (mascotEvent: MascotNotificationEvent) => void): () => void
+  /**
+   * Subscribes to "task data changed somewhere" pushes from the main process
+   * (fired right after any task create/update/delete/status-change is
+   * persisted by the embedded backend). Replaces periodic HTTP polling.
+   * (日本語訳: 内蔵バックエンドで課題データが作成/更新/削除/状態変更された直後に
+   *  mainプロセスから届く通知を購読する。定期的なHTTPポーリングの代わりに使う)
+   */
+  onDataChanged(callback: () => void): () => void
+  /**
+   * Subscribes to the embedded backend's up/down status, pushed by the main
+   * process right after it starts or stops listening. Replaces periodic
+   * `GET /health` polling for connectivity display.
+   * (日本語訳: 内蔵バックエンドがlisten開始/終了した直後にmainプロセスから届く
+   *  稼働状態の通知を購読する。接続状態表示のための定期ポーリングの代わりに使う)
+   */
+  onBackendStatus(callback: (status: 'ok' | 'down') => void): () => void
+  /** Resizes the mascot window (and repositions to keep it bottom-right anchored) for the given task tier. */
+  // (タスクtierに応じてもぐたウィンドウの大きさを変える。右下アンカーを保つよう位置も再計算する)
+  resizeMascotWindow(tier: MascotTaskTier): Promise<void>
+  /** Opens a URL in the OS default browser (e.g. the tutorial's Gemini API key guide link). http(s) only. */
+  // (OSの既定のブラウザで外部URLを開く。チュートリアルの案内リンク等。http(s)のみ許可)
+  openExternal(url: string): Promise<void>
 }
 
 /** Real progress events the main window reports back to the mascot. */

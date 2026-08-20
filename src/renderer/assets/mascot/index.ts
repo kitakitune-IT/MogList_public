@@ -26,18 +26,22 @@ import overdueAnalyzing from './mog_overdue_analyzing.png'
 import overdueComplete from './mog_overdue_complete.png'
 import overdueHover from './mog_overdue_hover.png'
 import overdueNormal from './mog_overdue_normal.png'
+import overduePet from './mog_overdue_pet.png'
 import task0Analyzing from './mog_task0_analyzing.png'
 import task0Complete from './mog_task0_complete.png'
 import task0Hover from './mog_task0_hover.png'
 import task0Normal from './mog_task0_normal.png'
+import task0Pet from './mog_task0_pet.png'
 import task1to3Analyzing from './mog_task1to3_analyzing.png'
 import task1to3Complete from './mog_task1to3_complete.png'
 import task1to3Hover from './mog_task1to3_hover.png'
 import task1to3Normal from './mog_task1to3_normal.png'
+import task1to3Pet from './mog_task1to3_pet.png'
 import task4plusAnalyzing from './mog_task4plus_analyzing.png'
 import task4plusComplete from './mog_task4plus_complete.png'
 import task4plusHover from './mog_task4plus_hover.png'
 import task4plusNormal from './mog_task4plus_normal.png'
+import task4plusPet from './mog_task4plus_pet.png'
 import type { MascotState } from '@renderer/stores/mascotStore'
 import type { MascotTaskTier } from '@renderer/mascotApp/useMascotTaskTier'
 
@@ -57,22 +61,38 @@ interface MascotTierImageSet {
   hover: string
   analyzing: string
   complete: string
+  /** よしよし(petting)中専用の画像。既存のhoverとは別の見た目 */
+  pet: string
 }
 
-// タスク状況(tier)ごとの「通常/ホバー時/解析中/完了」4パターンの画像
+// タスク状況(tier)ごとの「通常/ホバー時/解析中/完了/よしよし中」5パターンの画像
 export const MASCOT_TIER_IMAGES: Record<MascotTaskTier, MascotTierImageSet> = {
-  task0: { normal: task0Normal, hover: task0Hover, analyzing: task0Analyzing, complete: task0Complete },
+  task0: {
+    normal: task0Normal,
+    hover: task0Hover,
+    analyzing: task0Analyzing,
+    complete: task0Complete,
+    pet: task0Pet
+  },
   task1to3: {
     normal: task1to3Normal,
     hover: task1to3Hover,
     analyzing: task1to3Analyzing,
-    complete: task1to3Complete
+    complete: task1to3Complete,
+    pet: task1to3Pet
   },
   task4plus: {
     normal: task4plusNormal,
     hover: task4plusHover,
     analyzing: task4plusAnalyzing,
-    complete: task4plusComplete
+    complete: task4plusComplete,
+    pet: task4plusPet
   },
-  overdue: { normal: overdueNormal, hover: overdueHover, analyzing: overdueAnalyzing, complete: overdueComplete }
+  overdue: {
+    normal: overdueNormal,
+    hover: overdueHover,
+    analyzing: overdueAnalyzing,
+    complete: overdueComplete,
+    pet: overduePet
+  }
 }

@@ -180,6 +180,30 @@ describe('task CRUD API', () => {
     expect((await list('incomplete')).tasks.map((task) => task.title)).toEqual(['E', 'B', 'A', 'D'])
   })
 
+  it('excludes completed tasks from thisWeek, even when their deadline falls inside the week', async () => {
+    // 2026-08-07 is a Friday; the local week (Mon-start) runs 2026-08-03..2026-08-10
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-08-07T20:00:00+09:00'))
+    const server = await createTestServer()
+    const insideWeek = await createTask(server, { title: '今週の課題', deadline: '2026-08-09T23:59:00+09:00' })
+    const alsoInsideWeek = await createTask(server, {
+      title: '今週の完了済み課題',
+      deadline: '2026-08-08T23:59:00+09:00'
+    })
+    await createTask(server, { title: '来週の課題', deadline: '2026-08-12T23:59:00+09:00' })
+    await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/tasks/${alsoInsideWeek.id}/status`,
+      payload: { status: 'completed' }
+    })
+
+    const response = await server.inject({ method: 'GET', url: '/api/v1/tasks?filter=thisWeek' })
+    expect(response.statusCode).toBe(200)
+    const body = response.json<TaskListResponse>()
+    expect(body.tasks.map((task) => task.id)).toEqual([insideWeek.id])
+    expect(body.total).toBe(1)
+  })
+
   it.each([
     ['image/png', 'png'],
     ['image/jpeg', 'jpg'],

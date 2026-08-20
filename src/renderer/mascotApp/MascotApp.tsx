@@ -20,15 +20,24 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { MASCOT_CHARACTER_SIZE } from '@shared/constants'
+import { MASCOT_CHARACTER_SIZE, MASCOT_TIER_SIZE_SCALE } from '@shared/constants'
 import { MASCOT_IMAGES, MASCOT_TIER_IMAGES } from '@renderer/assets/mascot'
 import { DropZone } from '@renderer/components/mascot/DropZone'
 import { MascotCharacter } from '@renderer/components/mascot/MascotCharacter'
 import { MascotMenu } from '@renderer/components/mascot/MascotMenu'
-import { SpeechBubble } from '@renderer/components/mascot/SpeechBubble'
+import { SpeechBubble, type SpeechBubbleVariant } from '@renderer/components/mascot/SpeechBubble'
 import { validateAnalysisFile } from '@renderer/lib/imageValidation'
 import { useMascotStore } from '@renderer/stores/mascotStore'
+import { useMascotChatter } from './useMascotChatter'
 import { useMascotTaskTier } from './useMascotTaskTier'
+
+// よしよし判定: ホバー中の移動距離の累計がこの値(px)を超えたら「なでている」とみなす
+const PET_MOVE_THRESHOLD_PX = 25
+// この時間(ms)以上マウスの動きが止まったら「なでるのをやめた」とみなす
+const PET_IDLE_TIMEOUT_MS = 1200
+
+// よしよしされた時にランダムで返す一言
+const PET_RESPONSES = ['えへへ、うれしい！', 'もっとなでてー', 'くすぐったいよ〜', 'ありがとう！']
 
 // マウスがこのピクセル数より多く動いたら「ドラッグ」、動かなければ「クリック」とみなす
 const CLICK_DRAG_THRESHOLD_PX = 4
@@ -52,13 +61,21 @@ export function MascotApp(): JSX.Element {
   const { state, menuOpen, setState, setMenuOpen, toggleMenu } = useMascotStore()
   // 現在のタスク状況(0個/1〜3個/4個以上/期限切れあり)。Frame33の表情分岐に使う
   const tier = useMascotTaskTier()
-  // 単純なマウスホバー(ドラッグ中ではなく、ただカーソルが乗っているだけの状態)
-  const [isHovering, setIsHovering] = useState(false)
+  // よしよし(petting)中かどうか。ホバー中にマウスを一定量動かすとtrueになる
+  const [isPetting, setIsPetting] = useState(false)
+  // 直前のマウス座標(移動量を測るため)。ホバーが外れたらnullへリセットする
+  const lastPetMousePosition = useRef<{ x: number; y: number } | null>(null)
+  // ホバー中に動いた距離の累計(1回のmousemoveごとの移動量ではなく、
+  // なで始めてからの合計で判定することで、ゆっくり小刻みに動かした場合も
+  // 確実に検知できるようにする)
+  const petMoveAccumulator = useRef(0)
+  // なでる動きが止まったら自動でisPettingをfalseへ戻すためのタイマー
+  const petIdleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // スクショプレビューウィンドウが、いままさにドラッグされているかどうか
   // (プレビューはもぐたとは別ウィンドウなので、メインプロセス経由で伝えてもらう)
   const [isScreenshotDragging, setIsScreenshotDragging] = useState(false)
-  // 吹き出しに表示するメッセージ(nullなら非表示)
-  const [bubble, setBubble] = useState<string | null>(null)
+  // 吹き出しに表示するメッセージ(nullなら非表示)。variantで見た目(通常/タスク状況)を切り替える
+  const [bubble, setBubble] = useState<{ message: string; variant: SpeechBubbleVariant } | null>(null)
   // ドラッグ開始位置(ドラッグ中でなければnull)
   const dragOrigin = useRef<DragOrigin | null>(null)
   // 現在ドラッグ中かどうかのフラグ
@@ -81,10 +98,56 @@ export function MascotApp(): JSX.Element {
     })
   }, [])
 
-  // 吹き出しにメッセージを表示し、一定時間後に自動で消す
-  const showBubble = useCallback((message: string, durationMs = 2200) => {
-    setBubble(message)
-    setTimeout(() => setBubble((current) => (current === message ? null : current)), durationMs)
+  // 吹き出しにメッセージを表示し、一定時間後に自動で消す。
+  // `variant: 'task'`を指定すると、タスク状況を知らせるセリフだと一目でわかるよう
+  // 吹き出しを赤系の色にする(なでた時の返事など、それ以外は通常の白のまま)
+  const showBubble = useCallback(
+    (message: string, options?: { durationMs?: number; variant?: SpeechBubbleVariant }) => {
+      const variant = options?.variant ?? 'default'
+      setBubble({ message, variant })
+      const durationMs = options?.durationMs ?? 2200
+      setTimeout(
+        () => setBubble((current) => (current?.message === message ? null : current)),
+        durationMs
+      )
+    },
+    []
+  )
+
+  // メニュー操作中・処理中でない(=idle)時だけ、1分に1回もぐたがランダムにしゃべる
+  useMascotChatter(showBubble, !menuOpen && state === 'idle')
+
+  // ホバー中にマウスが動いた分だけ距離を積み上げていき、累計が閾値を超えたら
+  // 「よしよしされている」とみなす。1イベントごとの移動量だけで判定すると、
+  // ゆっくり細かく動かした時(実際の「なでる」動きに近い)に1回あたりの移動量が
+  // 閾値未満のまま検知されないことがあったため、累計方式にしている
+  const handleCharacterMouseMove = useCallback(
+    (event: ReactMouseEvent) => {
+      const last = lastPetMousePosition.current
+      lastPetMousePosition.current = { x: event.clientX, y: event.clientY }
+      clearTimeout(petIdleTimer.current)
+      petIdleTimer.current = setTimeout(() => {
+        setIsPetting(false)
+        petMoveAccumulator.current = 0
+      }, PET_IDLE_TIMEOUT_MS)
+
+      if (!last) return
+      petMoveAccumulator.current += Math.hypot(event.clientX - last.x, event.clientY - last.y)
+      if (petMoveAccumulator.current >= PET_MOVE_THRESHOLD_PX && !isPetting) {
+        setIsPetting(true)
+        petMoveAccumulator.current = 0
+        showBubble(PET_RESPONSES[Math.floor(Math.random() * PET_RESPONSES.length)])
+      }
+    },
+    [isPetting, showBubble]
+  )
+
+  // ホバーが外れたら、よしよし状態もリセットする
+  const handleCharacterMouseLeave = useCallback(() => {
+    setIsPetting(false)
+    lastPetMousePosition.current = null
+    petMoveAccumulator.current = 0
+    clearTimeout(petIdleTimer.current)
   }, [])
 
   // スクショプレビューがもぐたへドロップされた瞬間、メインプロセスから通知される。
@@ -292,8 +355,11 @@ export function MascotApp(): JSX.Element {
   // - 失敗時は共通の困った顔
   // - 登録完了(まだ「登録」を押すまでの間も含む)は、タスク状況(tier)ごとの完了顔
   // - 実際にAI解析APIが処理している間(thinking)は、タスク状況ごとの「解析中」顔
-  // - マウスが乗っている時、および食べている最中(eating、=スクショボタンを押して
-  //   から実際の解析が始まるまでの間。ドラッグ&ドロップ中も含む)は「ホバー時」の顔
+  // - よしよし(petting)中は専用の顔
+  // - タスクを食べさせる前(スクショボタンを押してから実際の解析が始まるまでの間の
+  //   capturing、ドラッグ&ドロップ中のeating、スクショプレビューが近づいてきている
+  //   isScreenshotDragging)は、従来通り「ホバー時」の顔のまま
+  // - 単にマウスを乗せただけ(よしよしするほど動かしていない)では見た目を変えない
   // - それ以外は通常の顔
   const tierImages = MASCOT_TIER_IMAGES[tier]
   const imageSrc =
@@ -303,9 +369,11 @@ export function MascotApp(): JSX.Element {
         ? tierImages.complete
         : state === 'thinking'
           ? tierImages.analyzing
-          : state === 'eating' || state === 'capturing' || isHovering || isScreenshotDragging
-            ? tierImages.hover
-            : tierImages.normal
+          : isPetting
+            ? tierImages.pet
+            : state === 'eating' || state === 'capturing' || isScreenshotDragging
+              ? tierImages.hover
+              : tierImages.normal
 
   return (
     <div className="relative h-full w-full">
@@ -322,10 +390,14 @@ export function MascotApp(): JSX.Element {
       */}
       <div
         className="absolute bottom-2 right-2"
-        style={{ width: MASCOT_CHARACTER_SIZE.width, height: MASCOT_CHARACTER_SIZE.height }}
+        style={{
+          // タスク状況(tier)に応じて、キャラクター自体の表示サイズも拡大する
+          width: MASCOT_CHARACTER_SIZE.width * MASCOT_TIER_SIZE_SCALE[tier],
+          height: MASCOT_CHARACTER_SIZE.height * MASCOT_TIER_SIZE_SCALE[tier]
+        }}
       >
         <div className="relative h-full w-full">
-          {bubble && <SpeechBubble message={bubble} />}
+          {bubble && <SpeechBubble message={bubble.message} variant={bubble.variant} />}
           {menuOpen && (
             <MascotMenu
               onScreenshot={handleScreenshot}
@@ -339,9 +411,10 @@ export function MascotApp(): JSX.Element {
             <MascotCharacter
               state={state}
               imageSrc={imageSrc}
+              isPetting={isPetting}
               onMouseDown={handleCharacterMouseDown}
-              onMouseEnter={() => setIsHovering(true)}
-              onMouseLeave={() => setIsHovering(false)}
+              onMouseLeave={handleCharacterMouseLeave}
+              onMouseMove={handleCharacterMouseMove}
             />
           </DropZone>
         </div>
