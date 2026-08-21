@@ -13,8 +13,8 @@
  *   24時間以内に締切のタスクがある時は、そのタスク名を含む念押しリマインドの
  *   言い回しを他の事実より多めに用意しておき、選ばれやすくしている
  * - 雑談フェーズでは、タスクと関係ない固定の一言(「なでてー」等)を1つ話す
- * - `enabled`がfalseの間(メニュー操作中・ドラッグ中・解析中など)はそのフェーズを
- *   スキップする(何も言わない)が、サイクルの時間配分そのものは崩さない
+ * - `enabled`がfalseの間(設定OFF・メニュー操作中・ドラッグ中・解析中など)は
+ *   timerもTask API通信も開始しない。実行中の通信は中断し、遅れて返った応答も破棄する
  * - タスク状況フェーズは`variant: 'task'`(赤系)、雑談フェーズは`variant: 'default'`
  *   (通常色)で表示し、一目で見分けられるようにする
  */
@@ -51,17 +51,18 @@ function formatDeadline(iso: string): string {
   return `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
-async function fetchTaskFacts(): Promise<TaskFacts> {
+async function fetchTaskFacts(signal: AbortSignal): Promise<TaskFacts> {
   const [nearest, incomplete, overdue, dueSoon, today, thisWeek, completed] = await Promise.all([
     fetchMascotJson<{ tasks: { title: string; deadline: string }[] }>(
-      '/tasks?filter=incomplete&sort=deadlineAsc&pageSize=1'
+      '/tasks?filter=incomplete&sort=deadlineAsc&pageSize=1',
+      signal
     ),
-    fetchMascotJson<{ total: number }>('/tasks?filter=incomplete&pageSize=1'),
-    fetchMascotJson<{ total: number }>('/tasks?filter=overdue&pageSize=1'),
-    fetchMascotJson<{ total: number }>('/tasks?filter=dueSoon&pageSize=1'),
-    fetchMascotJson<{ total: number }>('/tasks?filter=today&pageSize=1'),
-    fetchMascotJson<{ total: number }>('/tasks?filter=thisWeek&pageSize=1'),
-    fetchMascotJson<{ total: number }>('/tasks?filter=completed&pageSize=1')
+    fetchMascotJson<{ total: number }>('/tasks?filter=incomplete&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=overdue&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=dueSoon&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=today&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=thisWeek&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=completed&pageSize=1', signal)
   ])
 
   return {
@@ -145,36 +146,36 @@ export function useMascotChatter(
   ) => void,
   enabled: boolean
 ): void {
-  // 最新のshowBubble/enabledをtimeoutの外から参照するためのref(依存配列を安定させる)
+  // 最新のshowBubbleをtimeoutの外から参照するためのref
   const showBubbleRef = useRef(showBubble)
   showBubbleRef.current = showBubble
-  const enabledRef = useRef(enabled)
-  enabledRef.current = enabled
 
   useEffect(() => {
+    // OFF中はtimerもchatter専用Task API通信も一切開始しない
+    if (!enabled) return
+
     let cancelled = false
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const requestController = new AbortController()
 
     // タスク状況フェーズ(20秒間表示)→終わったら雑談フェーズへ
     const runTaskPhase = async (): Promise<void> => {
-      if (!cancelled && enabledRef.current) {
-        const facts = await fetchTaskFacts()
-        if (!cancelled && enabledRef.current) {
-          const message = pickRandom(collectTaskStatusPhrases(facts))
-          showBubbleRef.current(message, { durationMs: TASK_PHASE_MS, variant: 'task' })
-        }
+      const facts = await fetchTaskFacts(requestController.signal)
+      if (cancelled) return
+      const message = pickRandom(collectTaskStatusPhrases(facts))
+      showBubbleRef.current(message, { durationMs: TASK_PHASE_MS, variant: 'task' })
+      if (!cancelled) {
+        timer = setTimeout(() => void runChatPhase(), TASK_PHASE_MS)
       }
-      if (!cancelled) timer = setTimeout(() => void runChatPhase(), TASK_PHASE_MS)
     }
 
     // 雑談フェーズ(10秒間表示)→終わったらタスク状況フェーズへ戻る
     const runChatPhase = async (): Promise<void> => {
-      if (!cancelled && enabledRef.current) {
-        showBubbleRef.current(pickRandom(FLOURISH_PHRASES), {
-          durationMs: CHAT_PHASE_MS,
-          variant: 'default'
-        })
-      }
+      if (cancelled) return
+      showBubbleRef.current(pickRandom(FLOURISH_PHRASES), {
+        durationMs: CHAT_PHASE_MS,
+        variant: 'default'
+      })
       if (!cancelled) timer = setTimeout(() => void runTaskPhase(), CHAT_PHASE_MS)
     }
 
@@ -183,6 +184,7 @@ export function useMascotChatter(
     return () => {
       cancelled = true
       clearTimeout(timer)
+      requestController.abort()
     }
-  }, [])
+  }, [enabled])
 }

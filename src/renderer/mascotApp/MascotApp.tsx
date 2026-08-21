@@ -58,7 +58,8 @@ function flashState(setState: (state: 'success' | 'error') => void, resetToIdle:
 
 export function MascotApp(): JSX.Element {
   // マスコットの状態(idle等)とメニュー開閉状態はZustandストアで管理する
-  const { state, menuOpen, setState, setMenuOpen, toggleMenu } = useMascotStore()
+  const { state, menuOpen, chatterEnabled, setState, setMenuOpen, toggleMenu, toggleChatter } =
+    useMascotStore()
   // 現在のタスク状況(0個/1〜3個/4個以上/期限切れあり)。Frame33の表情分岐に使う
   const tier = useMascotTaskTier()
   // よしよし(petting)中かどうか。ホバー中にマウスを一定量動かすとtrueになる
@@ -114,8 +115,8 @@ export function MascotApp(): JSX.Element {
     []
   )
 
-  // メニュー操作中・処理中でない(=idle)時だけ、1分に1回もぐたがランダムにしゃべる
-  useMascotChatter(showBubble, !menuOpen && state === 'idle')
+  // 設定ONかつメニュー操作中・処理中でない(=idle)時だけ、30秒サイクルでもぐたがしゃべる
+  useMascotChatter(showBubble, chatterEnabled && !menuOpen && state === 'idle')
 
   // ホバー中にマウスが動いた分だけ距離を積み上げていき、累計が閾値を超えたら
   // 「よしよしされている」とみなす。1イベントごとの移動量だけで判定すると、
@@ -345,6 +346,11 @@ export function MascotApp(): JSX.Element {
     await window.mogulis.openMainWindowAtRoute('/analyze/pdf')
   }, [setMenuOpen])
 
+  // 自動おしゃべりだけを切り替える。Task tier更新や操作feedbackには影響させない
+  const handleToggleChatter = useCallback(() => {
+    toggleChatter()
+  }, [toggleChatter])
+
   // メニューの「しまう」ボタンを押した時の処理。ウィンドウを隠す(トレイの「もぐたを表示」で復帰できる)
   const handleMinimize = useCallback(async () => {
     setMenuOpen(false)
@@ -404,6 +410,8 @@ export function MascotApp(): JSX.Element {
               onText={handleText}
               onPdf={handlePdf}
               onCheckTasks={handleCheckTasks}
+              chatterEnabled={chatterEnabled}
+              onToggleChatter={handleToggleChatter}
               onMinimize={handleMinimize}
             />
           )}

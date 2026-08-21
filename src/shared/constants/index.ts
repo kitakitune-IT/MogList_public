@@ -55,16 +55,17 @@ export const DEFAULT_DEADLINE_TIME = '23:59'
  * than the character so the click-menu popup and speech bubble — which
  * render above the character — have room; without it they'd be clipped by
  * the window's own top edge (Electron windows don't grow to fit overflow).
- * The popup menu now has 5 rows (スクショ/テキスト/PDF/タスク確認/しまう), so
- * the height is 460px to keep the existing row sizing without clipping.
+ * The popup menu now has 6 rows
+ * (スクショ/テキスト/PDF/タスク確認/おしゃべり切替/しまう), so the height is
+ * 504px to keep the existing row sizing without clipping.
  * (日本語訳: マスコットキャラクター自体は180x180で表示され(下のMASCOT_CHARACTER_SIZE参照)、
  *  このウィンドウの右下に固定表示される。ウィンドウをキャラクターより高くしているのは、
  *  クリックメニューや吹き出しがキャラクターの「上」に表示されるための余白を確保するため。
  *  余白が無いと、Electronのウィンドウは中身がはみ出しても自動で大きくならないため、
- *  ウィンドウの上端で見切れてしまう。ポップアップメニューが5項目
- *  (スクショ/テキスト/PDF/タスク確認/しまう)になったため、高さを460pxに拡大した)
+ *  ウィンドウの上端で見切れてしまう。ポップアップメニューが6項目
+ *  (スクショ/テキスト/PDF/タスク確認/おしゃべり切替/しまう)になったため、高さを504pxに拡大した)
  */
-export const MASCOT_WINDOW_SIZE = { width: 200, height: 460 } as const
+export const MASCOT_WINDOW_SIZE = { width: 200, height: 504 } as const
 
 // マスコットキャラクター本体の表示サイズ
 export const MASCOT_CHARACTER_SIZE = { width: 180, height: 180 } as const

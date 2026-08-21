@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MoguLisDesktopAPI } from '@shared/types/electron'
 import { resetRuntimeApiConfigCacheForTests } from '@renderer/services/api/runtimeConfig'
-import { fetchMascotTaskCount, fetchNearestIncompleteDeadline } from './mascotApi'
+import { fetchMascotJson, fetchMascotTaskCount, fetchNearestIncompleteDeadline } from './mascotApi'
 
 beforeEach(() => {
   resetRuntimeApiConfigCacheForTests()
@@ -30,6 +30,22 @@ describe('mascot runtime API', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       'http://127.0.0.1:4000/api/v1/tasks?filter=incomplete&sort=deadlineAsc&pageSize=1'
+    )
+    fetchMock.mockRestore()
+  })
+
+  it('passes an abort signal to chatter requests without changing the runtime URL', async () => {
+    const controller = new AbortController()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ total: 2 }), { status: 200 })
+    )
+
+    await expect(
+      fetchMascotJson<{ total: number }>('/tasks?filter=today&pageSize=1', controller.signal)
+    ).resolves.toEqual({ total: 2 })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/api/v1/tasks?filter=today&pageSize=1',
+      { signal: controller.signal }
     )
     fetchMock.mockRestore()
   })

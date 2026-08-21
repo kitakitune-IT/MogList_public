@@ -12,24 +12,18 @@
  */
 
 import { Menu, Tray, app, nativeImage } from 'electron'
-import path from 'node:path'
+import { bundledResourcePath } from './resourcePath'
 import { createMainWindow, createMascotWindow, getMascotWindow, setQuitting } from './windows'
 
 // トレイは1つだけ作れば十分なので、モジュール外側の変数に保持しておく
 let tray: Tray | null = null
 
 /**
- * `resources/` sits outside `src/renderer`, so Vite never hashes/moves this file —
- * the same relative path resolves whether running via `electron-vite dev` or a
- * built app launched from the project root (packaging via electron-builder,
- * with `extraResources`, is not yet configured — see README "現在未実装の機能").
- * (日本語訳: `resources/`フォルダは`src/renderer`の外にあるため、Viteによって
- *  ファイル名がハッシュ化されたり移動されたりしない。そのため、開発時(electron-vite dev)
- *  でもビルド後でも同じ相対パスでアイコン画像を見つけられる。
- *  なお、electron-builderによる配布用パッケージング時のextraResources設定はまだ未実装)
+ * 開発時はproject root/resources、packaged時はprocess.resourcesPath/resourcesを参照する。
+ * packaged側はelectron-builderのextraResourcesで同じ画像一式を配置する。
  */
 function trayIconPath(): string {
-  return path.join(app.getAppPath(), 'resources/moguta_normal.png')
+  return bundledResourcePath('moguta_normal.png')
 }
 
 /** トレイアイコンを作成する(既に作成済みなら使い回す) */

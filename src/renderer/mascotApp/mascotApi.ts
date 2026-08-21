@@ -1,9 +1,10 @@
 import { getRuntimeApiBaseUrl } from '@renderer/services/api/runtimeConfig'
 
-export async function fetchMascotJson<T>(path: string): Promise<T | null> {
+export async function fetchMascotJson<T>(path: string, signal?: AbortSignal): Promise<T | null> {
   try {
     const baseUrl = await getRuntimeApiBaseUrl()
-    const response = await fetch(`${baseUrl}${path}`)
+    const url = `${baseUrl}${path}`
+    const response = signal ? await fetch(url, { signal }) : await fetch(url)
     if (!response.ok) return null
     return (await response.json()) as T
   } catch {
