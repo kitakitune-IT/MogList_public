@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { DEFAULT_API_BASE_URL } from '@shared/constants'
+import { fetchMascotJson } from './mascotApi'
 
 // 30秒サイクル = タスク状況20秒 + 雑談10秒
 const TASK_PHASE_MS = 20_000
@@ -45,16 +45,6 @@ interface TaskFacts {
   completedCount: number | null
 }
 
-async function fetchJson<T>(path: string): Promise<T | null> {
-  try {
-    const response = await fetch(`${DEFAULT_API_BASE_URL}${path}`)
-    if (!response.ok) return null
-    return (await response.json()) as T
-  } catch {
-    return null
-  }
-}
-
 function formatDeadline(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return '締切不明'
@@ -63,15 +53,15 @@ function formatDeadline(iso: string): string {
 
 async function fetchTaskFacts(): Promise<TaskFacts> {
   const [nearest, incomplete, overdue, dueSoon, today, thisWeek, completed] = await Promise.all([
-    fetchJson<{ tasks: { title: string; deadline: string }[] }>(
+    fetchMascotJson<{ tasks: { title: string; deadline: string }[] }>(
       '/tasks?filter=incomplete&sort=deadlineAsc&pageSize=1'
     ),
-    fetchJson<{ total: number }>('/tasks?filter=incomplete&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=overdue&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=dueSoon&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=today&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=thisWeek&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=completed&pageSize=1')
+    fetchMascotJson<{ total: number }>('/tasks?filter=incomplete&pageSize=1'),
+    fetchMascotJson<{ total: number }>('/tasks?filter=overdue&pageSize=1'),
+    fetchMascotJson<{ total: number }>('/tasks?filter=dueSoon&pageSize=1'),
+    fetchMascotJson<{ total: number }>('/tasks?filter=today&pageSize=1'),
+    fetchMascotJson<{ total: number }>('/tasks?filter=thisWeek&pageSize=1'),
+    fetchMascotJson<{ total: number }>('/tasks?filter=completed&pageSize=1')
   ])
 
   return {

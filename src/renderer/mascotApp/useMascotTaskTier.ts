@@ -19,26 +19,10 @@
  */
 
 import { useEffect, useState } from 'react'
-import { DEFAULT_API_BASE_URL, type MascotTaskTier } from '@shared/constants'
+import type { MascotTaskTier } from '@shared/constants'
+import { fetchMascotTaskCount, fetchNearestIncompleteDeadline } from './mascotApi'
 
 export type { MascotTaskTier }
-
-async function fetchTotal(filter: string): Promise<number> {
-  const response = await fetch(`${DEFAULT_API_BASE_URL}/tasks?filter=${filter}&pageSize=1`)
-  if (!response.ok) throw new Error(`Failed to fetch task count (${response.status})`)
-  const data = (await response.json()) as { total: number }
-  return data.total
-}
-
-/** 締切が最も近い未完了タスクの締切(ISO文字列)を1件取得する。無ければnull */
-async function fetchNearestIncompleteDeadline(): Promise<string | null> {
-  const response = await fetch(
-    `${DEFAULT_API_BASE_URL}/tasks?filter=incomplete&sort=deadlineAsc&pageSize=1`
-  )
-  if (!response.ok) throw new Error(`Failed to fetch nearest deadline (${response.status})`)
-  const data = (await response.json()) as { tasks: { deadline: string }[] }
-  return data.tasks[0]?.deadline ?? null
-}
 
 function tierFromCounts(incompleteCount: number, dueSoonCount: number): MascotTaskTier {
   if (dueSoonCount > 0) return 'overdue'
@@ -67,8 +51,8 @@ export function useMascotTaskTier(): MascotTaskTier {
     const refresh = async (): Promise<void> => {
       try {
         const [incompleteCount, dueSoonCount, nearestDeadline] = await Promise.all([
-          fetchTotal('incomplete'),
-          fetchTotal('dueSoon'),
+          fetchMascotTaskCount('incomplete'),
+          fetchMascotTaskCount('dueSoon'),
           fetchNearestIncompleteDeadline()
         ])
         if (cancelled) return

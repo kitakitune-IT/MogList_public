@@ -1,18 +1,37 @@
 import type { FastifyInstance } from 'fastify'
-import { BACKEND_HOST, BACKEND_PORT } from '@shared/constants'
+import {
+  BACKEND_HOST,
+  createRuntimeApiConfig,
+  type RuntimeApiConfig
+} from '@shared/constants'
 import { createBackendServer } from './server'
 import { backendStatusEvents } from './taskEvents'
 import type { SecretEncryptionProvider } from './services/geminiApiKeyProvider'
+import { SettingsRepository } from './repositories/settingsRepository'
+import { resolveSettingsFilePath } from './settingsPath'
+import { toBackendStartupError } from './startupError'
 
 export interface StartBackendOptions {
   version: string
   userDataPath: string
   encryptionProvider: SecretEncryptionProvider
   developmentRendererUrl?: string
+  logger?: boolean
+  listen?: (
+    server: FastifyInstance,
+    address: { host: string; port: number }
+  ) => Promise<unknown>
+}
+
+export interface StartedBackend {
+  server: FastifyInstance
+  runtimeApiConfig: RuntimeApiConfig
+  settingsFilePath: string
 }
 
 let backend: FastifyInstance | null = null
-let startPromise: Promise<FastifyInstance> | null = null
+let startedBackend: StartedBackend | null = null
+let startPromise: Promise<StartedBackend> | null = null
 let stopPromise: Promise<void> | null = null
 
 function rendererOrigin(rendererUrl: string | undefined): string | null {
@@ -21,29 +40,42 @@ function rendererOrigin(rendererUrl: string | undefined): string | null {
 }
 
 /** Starts the local backend once and resolves only after listen() succeeds. */
-export async function startBackend(options: StartBackendOptions): Promise<FastifyInstance> {
-  if (backend) return backend
+export async function startBackend(options: StartBackendOptions): Promise<StartedBackend> {
+  if (startedBackend) return startedBackend
   if (startPromise) return startPromise
   if (stopPromise) await stopPromise
 
   const origin = rendererOrigin(options.developmentRendererUrl)
+  const settingsFilePath = resolveSettingsFilePath(options.userDataPath)
   startPromise = (async () => {
-    const server = await createBackendServer({
-      version: options.version,
-      userDataPath: options.userDataPath,
-      encryptionProvider: options.encryptionProvider,
-      allowedOrigins: origin ? [origin] : []
-    })
+    const settingsRepository = new SettingsRepository(settingsFilePath)
+    let runtimeApiConfig: RuntimeApiConfig | null = null
+    let server: FastifyInstance | null = null
 
     try {
-      await server.listen({ host: BACKEND_HOST, port: BACKEND_PORT })
+      await settingsRepository.initialize()
+      runtimeApiConfig = createRuntimeApiConfig(await settingsRepository.getApiPort())
+      server = await createBackendServer({
+        version: options.version,
+        userDataPath: options.userDataPath,
+        encryptionProvider: options.encryptionProvider,
+        allowedOrigins: origin ? [origin] : [],
+        logger: options.logger,
+        settingsRepository,
+        apiBaseUrl: runtimeApiConfig.baseUrl
+      })
+      const address = { host: runtimeApiConfig.host, port: runtimeApiConfig.port }
+      await (options.listen
+        ? options.listen(server, address)
+        : server.listen(address))
       backend = server
+      startedBackend = { server, runtimeApiConfig, settingsFilePath }
       backendStatusEvents.emit('status', 'ok')
-      return server
+      return startedBackend
     } catch (error) {
-      await server.close().catch(() => undefined)
+      await server?.close().catch(() => undefined)
       backendStatusEvents.emit('status', 'down')
-      throw error
+      throw toBackendStartupError(error, runtimeApiConfig, settingsFilePath, BACKEND_HOST)
     }
   })()
 
@@ -69,6 +101,7 @@ export async function stopBackend(): Promise<void> {
 
     const server = backend
     backend = null
+    startedBackend = null
     if (server) await server.close()
     backendStatusEvents.emit('status', 'down')
   })()

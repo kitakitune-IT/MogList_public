@@ -13,10 +13,25 @@
 
 // Electron Main内で起動するローカルHTTPバックエンドの接続先
 export const BACKEND_HOST = '127.0.0.1'
-export const BACKEND_PORT = 3000
+export const DEFAULT_BACKEND_PORT = 3000
 export const BACKEND_API_PREFIX = '/api/v1'
-export const DEFAULT_API_BASE_URL =
-  `http://${BACKEND_HOST}:${BACKEND_PORT}${BACKEND_API_PREFIX}` as const
+
+export interface RuntimeApiConfig {
+  host: string
+  port: number
+  apiPrefix: string
+  baseUrl: string
+}
+
+/** Builds the one runtime API address shared by Main and every Renderer window. */
+export function createRuntimeApiConfig(port: number): RuntimeApiConfig {
+  return {
+    host: BACKEND_HOST,
+    port,
+    apiPrefix: BACKEND_API_PREFIX,
+    baseUrl: `http://${BACKEND_HOST}:${port}${BACKEND_API_PREFIX}`
+  }
+}
 
 // アップロードを許可する画像のMIMEタイプ一覧(バリデーションで使用)
 export const ACCEPTED_IMAGE_MIME_TYPES = [

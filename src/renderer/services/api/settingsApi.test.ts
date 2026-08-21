@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const httpClient = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
+  post: vi.fn(),
   delete: vi.fn()
 }))
 
@@ -13,6 +14,7 @@ import {
   getGeminiApiKeyStatus,
   saveGeminiApiKey
 } from './settingsApi'
+import { getApiPortSettings, resetApiPort, saveApiPort } from './settingsApi'
 
 const configuredStatus = {
   configured: true,
@@ -56,6 +58,23 @@ describe('Gemini settings API client', () => {
     await expect(saveGeminiApiKey('test-key-value-1234567890')).rejects.toEqual(
       expect.objectContaining({ code: 'UNKNOWN_ERROR' })
     )
+  })
+})
+
+describe('API port settings client', () => {
+  it('reads and saves the runtime port setting through the shared client', async () => {
+    httpClient.get.mockResolvedValue({ data: { apiPort: 3000 } })
+    httpClient.put.mockResolvedValue({ data: { apiPort: 4000 } })
+    await expect(getApiPortSettings()).resolves.toEqual({ apiPort: 3000 })
+    await expect(saveApiPort(4000)).resolves.toEqual({ apiPort: 4000 })
+    expect(httpClient.get).toHaveBeenCalledWith('/settings/api-port')
+    expect(httpClient.put).toHaveBeenCalledWith('/settings/api-port', { apiPort: 4000 })
+  })
+
+  it('resets only the API port', async () => {
+    httpClient.post.mockResolvedValue({ data: { apiPort: 3000 } })
+    await expect(resetApiPort()).resolves.toEqual({ apiPort: 3000 })
+    expect(httpClient.post).toHaveBeenCalledWith('/settings/api-port/reset')
   })
 })
 

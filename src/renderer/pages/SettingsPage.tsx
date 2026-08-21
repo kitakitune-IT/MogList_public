@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { format, parseISO } from 'date-fns'
 import { KeyRound, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -7,8 +7,11 @@ import { ErrorState } from '@renderer/components/feedback/ErrorState'
 import { LoadingState } from '@renderer/components/feedback/LoadingState'
 import { useToast } from '@renderer/components/feedback/ToastProvider'
 import {
+  useApiPortSettings,
   useDeleteGeminiApiKey,
   useGeminiSettings,
+  useResetApiPort,
+  useSaveApiPort,
   useSaveGeminiApiKey
 } from '@renderer/hooks/useGeminiSettings'
 import { useOnboardingStore } from '@renderer/stores/onboardingStore'
@@ -21,18 +24,42 @@ export function SettingsPage(): JSX.Element {
   const navigate = useNavigate()
   const resetOnboarding = useOnboardingStore((state) => state.resetOnboarding)
   const settingsQuery = useGeminiSettings()
+  const apiPortQuery = useApiPortSettings()
   const saveOperation = useSaveGeminiApiKey()
   const deleteMutation = useDeleteGeminiApiKey()
+  const saveApiPortMutation = useSaveApiPort()
+  const resetApiPortMutation = useResetApiPort()
   const [apiKey, setApiKey] = useState('')
+  const [apiPortInput, setApiPortInput] = useState('')
+  const [apiPortError, setApiPortError] = useState<string | null>(null)
+  const [restartRequired, setRestartRequired] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
-  if (settingsQuery.isLoading) return <LoadingState label="設定を読み込み中…" />
-  if (settingsQuery.isError || !settingsQuery.data) {
-    return <ErrorState error={settingsQuery.error} onRetry={() => settingsQuery.refetch()} />
+  useEffect(() => {
+    if (apiPortQuery.data) setApiPortInput(String(apiPortQuery.data.apiPort))
+  }, [apiPortQuery.data])
+
+  if (settingsQuery.isLoading || apiPortQuery.isLoading) {
+    return <LoadingState label="設定を読み込み中…" />
+  }
+  if (settingsQuery.isError || apiPortQuery.isError || !settingsQuery.data || !apiPortQuery.data) {
+    return (
+      <ErrorState
+        error={settingsQuery.error ?? apiPortQuery.error}
+        onRetry={() => {
+          void settingsQuery.refetch()
+          void apiPortQuery.refetch()
+        }}
+      />
+    )
   }
 
   const status = settingsQuery.data
-  const isSubmitting = saveOperation.isPending || deleteMutation.isPending
+  const isSubmitting =
+    saveOperation.isPending ||
+    deleteMutation.isPending ||
+    saveApiPortMutation.isPending ||
+    resetApiPortMutation.isPending
 
   const handleSave = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
@@ -62,6 +89,42 @@ export function SettingsPage(): JSX.Element {
       },
       onError: (error) => {
         showToast(errorMessage(error, 'APIキーの削除に失敗しました。'), 'error')
+      }
+    })
+  }
+
+  const handleApiPortSave = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    if (isSubmitting) return
+    const apiPort = parseApiPortInput(apiPortInput)
+    if (apiPort === null) {
+      setApiPortError('1024～65535の整数を入力してください。')
+      return
+    }
+    setApiPortError(null)
+    saveApiPortMutation.mutate(apiPort, {
+      onSuccess: (settings) => {
+        setApiPortInput(String(settings.apiPort))
+        setRestartRequired(true)
+        showToast('ローカルAPIポートを保存しました。', 'success')
+      },
+      onError: (error) => {
+        setApiPortError(errorMessage(error, 'ポートの保存に失敗しました。'))
+      }
+    })
+  }
+
+  const handleApiPortReset = (): void => {
+    if (isSubmitting) return
+    setApiPortError(null)
+    resetApiPortMutation.mutate(undefined, {
+      onSuccess: (settings) => {
+        setApiPortInput(String(settings.apiPort))
+        setRestartRequired(true)
+        showToast('ローカルAPIポートを3000に戻しました。', 'success')
+      },
+      onError: (error) => {
+        setApiPortError(errorMessage(error, 'ポートを3000に戻せませんでした。'))
       }
     })
   }
@@ -160,6 +223,65 @@ export function SettingsPage(): JSX.Element {
         </form>
       </section>
 
+      <section className="space-y-4 rounded-2xl border border-secondary/30 bg-surface p-5">
+        <div>
+          <h2 className="font-semibold text-text-base">ローカルAPIポート</h2>
+          <p className="mt-1 text-sm text-muted">
+            通常は変更する必要はありません。他のアプリとポートが競合する場合のみ変更してください。
+          </p>
+          <p className="mt-1 text-sm font-medium text-danger">わからない場合は触らないでね！</p>
+        </div>
+
+        <form onSubmit={handleApiPortSave} className="space-y-3 border-t border-secondary/30 pt-4">
+          <div>
+            <label htmlFor="api-port" className="mb-1 block text-sm font-medium text-text-base">
+              ポート番号
+            </label>
+            <input
+              id="api-port"
+              type="number"
+              inputMode="numeric"
+              min={1024}
+              max={65535}
+              step={1}
+              required
+              value={apiPortInput}
+              onChange={(event) => {
+                setApiPortInput(event.target.value)
+                setApiPortError(null)
+              }}
+              disabled={isSubmitting}
+              className={inputClass}
+            />
+            {apiPortError && <p className="mt-1.5 text-sm text-danger">{apiPortError}</p>}
+          </div>
+
+          {restartRequired && (
+            <p role="status" className="rounded-xl bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+              変更はMoguLisの再起動後に反映されます。
+            </p>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleApiPortReset}
+              disabled={isSubmitting}
+              className="rounded-full border border-primary/50 px-4 py-2 text-sm font-medium text-primary transition hover:bg-primary/5 disabled:opacity-50"
+            >
+              3000に戻す
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || apiPortInput.length === 0}
+              className="rounded-full bg-primary px-6 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              ポートを保存
+            </button>
+          </div>
+        </form>
+      </section>
+
       <section className="flex items-center justify-between rounded-2xl border border-secondary/30 bg-surface p-5">
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-primary/10 p-2 text-primary">
@@ -195,4 +317,11 @@ export function SettingsPage(): JSX.Element {
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
+}
+
+function parseApiPortInput(value: string): number | null {
+  if (!/^\d+$/.test(value)) return null
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return null
+  return port
 }

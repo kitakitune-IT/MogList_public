@@ -201,6 +201,14 @@ export interface SaveGeminiApiKeyInput {
   apiKey: string
 }
 
+export interface ApiPortSettings {
+  apiPort: number
+}
+
+export interface SaveApiPortInput {
+  apiPort: number
+}
+
 // APIエラーの種類を表すコード一覧。画面側はこのコードでエラーメッセージを出し分ける
 export type ApiErrorCode =
   | 'NETWORK_ERROR'

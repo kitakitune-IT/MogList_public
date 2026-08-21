@@ -21,9 +21,12 @@ import type {
   OverlaySelectionRect,
   PendingImagePayload
 } from '@shared/types/electron'
+import type { RuntimeApiConfig } from '@shared/constants'
 
 // メインウィンドウ・マスコットウィンドウの両方から使われる、通常の機能一式
 const api: MoguLisDesktopAPI = {
+  getRuntimeApiConfig: () =>
+    ipcRenderer.invoke('mogulis:get-runtime-api-config') as Promise<RuntimeApiConfig>,
   // メインウィンドウを(今のルートのまま)開く
   openMainWindow: () => ipcRenderer.invoke('mogulis:open-main-window'),
   // メインウィンドウを開いて、指定したルート("/tasks"等)へ移動させる

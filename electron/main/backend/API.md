@@ -1,6 +1,6 @@
 # MoguLis Local API
 
-Base URL: `http://127.0.0.1:3000/api/v1`
+Base URL: `http://127.0.0.1:<settingsのapiPort>/api/v1`（既定port: `3000`）
 
 Electron Main内部で動作するローカルFastify APIです。`127.0.0.1` のみにbindされ、Electronが起動している間だけ利用できます。Rendererの実APIクライアントは主にAxiosを使用します。
 
@@ -23,6 +23,9 @@ Electron Main内部で動作するローカルFastify APIです。`127.0.0.1` �
 | GET | `/settings/gemini-api-key` | Gemini API key設定状態取得 |
 | PUT | `/settings/gemini-api-key` | Gemini API key保存・更新 |
 | DELETE | `/settings/gemini-api-key` | Gemini API key削除 |
+| GET | `/settings/api-port` | 再起動後に使用するローカルAPI port取得 |
+| PUT | `/settings/api-port` | ローカルAPI port保存（1024～65535の整数） |
+| POST | `/settings/api-port/reset` | ローカルAPI portを3000へ戻す |
 
 ## 共通事項
 
@@ -398,7 +401,7 @@ trim後16〜512文字。改行・制御文字・未知propertyは禁止です。
 ## ローカルAPIと永続化について
 
 - Local APIであり、外部公開用ではありません。
-- lifecycleは `127.0.0.1:3000` でlistenします。
+- lifecycleは `127.0.0.1` とsettingsの`apiPort`（既定3000）でlistenします。
 - Originなし、packaged Rendererの`null` origin、設定済みdevelopment Renderer originを許可します。
 - Task、settings、analysis metadataはversion付きJSONへ保存されますが、storage versionはHTTP API versionとは別です。
 - Task status summaryはFrontend cacheではなく、Backend Repositoryの保存済み状態からrequestごとに計算します。

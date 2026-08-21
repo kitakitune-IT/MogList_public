@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ApiHealth } from '@shared/types/api'
+import { createRuntimeApiConfig } from '@shared/constants'
 import { createBackendServer, type CreateBackendServerOptions } from './server'
 
 const servers: FastifyInstance[] = []
@@ -21,11 +22,15 @@ afterEach(async () => {
 })
 
 async function createTestServer(
-  options: Omit<CreateBackendServerOptions, 'userDataPath'>
+  options: Omit<CreateBackendServerOptions, 'userDataPath' | 'apiBaseUrl'>
 ): Promise<FastifyInstance> {
   const userDataPath = await mkdtemp(join(tmpdir(), 'mogulis-health-test-'))
   temporaryDirectories.push(userDataPath)
-  const server = await createBackendServer({ ...options, userDataPath })
+  const server = await createBackendServer({
+    ...options,
+    userDataPath,
+    apiBaseUrl: createRuntimeApiConfig(3000).baseUrl
+  })
   servers.push(server)
   return server
 }

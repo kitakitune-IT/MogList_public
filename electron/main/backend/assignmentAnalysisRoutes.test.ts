@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ApiErrorResponse, AssignmentAnalysis } from '@shared/types/api'
-import { MAX_IMAGE_SIZE_BYTES } from '@shared/constants'
+import { createRuntimeApiConfig, MAX_IMAGE_SIZE_BYTES } from '@shared/constants'
 import { MAX_ANALYSIS_TEXT_LENGTH } from './schemas/assignmentAnalysisSchema'
 import { createBackendServer } from './server'
 import { GeminiClientError, type GenerateAssignmentRequest, type GeminiAnalysisClient } from './services/geminiAnalysisClient'
@@ -47,12 +47,13 @@ async function tempUserData(): Promise<string> {
 async function createServer(
   client = new FakeGeminiClient(),
   userDataPath?: string,
-  now?: () => Date
+  now?: () => Date,
+  apiBaseUrl = createRuntimeApiConfig(3000).baseUrl
 ) {
   const path = userDataPath ?? await tempUserData()
   const server = await createBackendServer({
     version: 'test', userDataPath: path, encryptionProvider: new TestEncryption(),
-    geminiClient: client, logger: false, now
+    geminiClient: client, logger: false, now, apiBaseUrl
   })
   servers.push(server)
   return { server, client, userDataPath: path }
@@ -246,6 +247,19 @@ describe('assignment analysis API', () => {
     expect(analysis.sourceImageUrl).toBe(`http://127.0.0.1:3000/api/v1/assignment-analyses/${analysis.id}/source`)
     expect(await readFile(join(userDataPath, 'analysis-sources', `${analysis.id}.pdf`))).toEqual(pdf)
     expect(await readFile(join(userDataPath, 'analysis-sources', `${analysis.id}.pdf`), 'utf8')).toContain('日本語PDF')
+  })
+
+  it('uses the runtime API base URL for image and PDF/text source URLs', async () => {
+    const baseUrl = 'http://127.0.0.1:4000/api/v1'
+    const imageServer = await createServer(new FakeGeminiClient(), undefined, undefined, baseUrl)
+    await configureKey(imageServer.server)
+    const image = (await analyzeImage(imageServer.server)).json<AssignmentAnalysis>()
+    expect(image.sourceImageUrl).toBe(`${baseUrl}/assignment-analyses/${image.id}/image`)
+
+    const pdfServer = await createServer(new FakeGeminiClient(), undefined, undefined, baseUrl)
+    await configureKey(pdfServer.server)
+    const pdfAnalysis = (await analyzePdf(pdfServer.server)).json<AssignmentAnalysis>()
+    expect(pdfAnalysis.sourceImageUrl).toBe(`${baseUrl}/assignment-analyses/${pdfAnalysis.id}/source`)
   })
 
   it('rejects empty, wrong-MIME, bad-signature, oversized, multiple, and PDF+image inputs', async () => {
@@ -454,7 +468,12 @@ describe('assignment analysis API', () => {
     await mkdir(join(userDataPath, 'data'), { recursive: true })
     const filePath = join(userDataPath, 'data', 'analyses.json')
     await writeFile(filePath, '{ corrupt', 'utf8')
-    await expect(createBackendServer({ version: 'test', userDataPath, logger: false })).rejects.toThrow()
+    await expect(createBackendServer({
+      version: 'test',
+      userDataPath,
+      logger: false,
+      apiBaseUrl: createRuntimeApiConfig(3000).baseUrl
+    })).rejects.toThrow()
     expect(await readFile(filePath, 'utf8')).toBe('{ corrupt')
   })
 })

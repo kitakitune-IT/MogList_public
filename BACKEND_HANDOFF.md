@@ -43,7 +43,7 @@ MoguLis は、学生向けデスクトップ常駐型の課題管理アプリで
 
 ## 4〜7. APIエンドポイント一覧・HTTPメソッド・リクエスト/レスポンス形式
 
-ベースURLは `VITE_API_BASE_URL`（既定値: `http://127.0.0.1:3000/api/v1`）。全レスポンスはJSON。画像アップロードのみ `multipart/form-data`。
+ベースURLはElectron MainがsettingsのapiPortから起動時に確定します（既定値: `http://127.0.0.1:3000/api/v1`）。全レスポンスはJSON。画像アップロードのみ `multipart/form-data`。
 
 ### 課題画像を解析する
 
@@ -507,7 +507,7 @@ type ApiErrorCode =
 実APIへ切り替える際（README参照）:
 
 - [ ] `.env` の `VITE_USE_MOCK_API` を `false` にする
-- [ ] `VITE_API_BASE_URL` を実際のAPIサーバーのURLに設定する
+- [ ] 設定画面のローカルAPIポートと、実際に起動したBackendのportが一致する
 - [ ] `GET /health` が `200` で `{ status: 'ok', mode: 'live', ... }` を返すことを確認する（ダッシュボード/トップバーの接続状態表示で確認可能）
 - [ ] `POST /assignment-analyses` に実画像を送り、`AssignmentAnalysisResult` の全フィールドが型どおり返ることを確認する
 - [ ] `POST /tasks` で課題登録後、`GET /tasks` に反映されることを確認する
@@ -525,7 +525,7 @@ type ApiErrorCode =
 
 ## 24. バックエンド担当者へ最初に確認すべき項目
 
-1. `VITE_API_BASE_URL` の実際の値（開発環境・本番環境）
+1. ローカルAPIポートの設定値（既定3000）
 2. OCR・AI解析のレスポンス時間の目安（フロントエンドはローディング表示のみでタイムアウトは未設定）
 3. 上記「23. 未確定事項」の解析結果再取得APIを追加するかどうか
 4. 画像ストレージのURL形式（署名付きURLの有効期限など）
