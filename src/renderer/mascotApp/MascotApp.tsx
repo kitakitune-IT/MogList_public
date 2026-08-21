@@ -99,8 +99,8 @@ export function MascotApp(): JSX.Element {
   }, [])
 
   // 吹き出しにメッセージを表示し、一定時間後に自動で消す。
-  // `variant: 'task'`を指定すると、タスク状況を知らせるセリフだと一目でわかるよう
-  // 吹き出しを赤系の色にする(なでた時の返事など、それ以外は通常の白のまま)
+  // `variant: 'urgent'`(赤系)/`variant: 'notice'`(ピンク系)を指定すると、
+  // タスク状況を知らせるセリフだと一目でわかる色にする(なでた時の返事など、それ以外は通常の白のまま)
   const showBubble = useCallback(
     (message: string, options?: { durationMs?: number; variant?: SpeechBubbleVariant }) => {
       const variant = options?.variant ?? 'default'

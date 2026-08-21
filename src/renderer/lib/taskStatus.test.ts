@@ -15,7 +15,9 @@ import {
   formatRemainingLabel,
   getTaskDisplayStatus,
   isDeadlineThisWeek,
-  isDeadlineToday
+  isDeadlineToday,
+  isDueSoon,
+  isTaskOverdue
 } from './taskStatus'
 
 // テスト全体で使う「基準となる現在時刻」を固定しておく(2026年7月18日12時、日本時間)
@@ -92,5 +94,36 @@ describe('isDeadlineToday / isDeadlineThisWeek', () => {
     // 今週内の日付ならtrue、来週以降の日付ならfalseになることを確認する
     expect(isDeadlineThisWeek('2026-07-19T09:00:00+09:00', now)).toBe(true)
     expect(isDeadlineThisWeek('2026-08-01T09:00:00+09:00', now)).toBe(false)
+  })
+})
+
+describe('isDueSoon', () => {
+  const incomplete = (deadline: string) => ({ status: 'incomplete' as const, deadline })
+
+  it('matches an incomplete deadline inside the next 24 hours', () => {
+    expect(isDueSoon(incomplete('2026-07-19T09:00:00+09:00'), now)).toBe(true)
+    // ちょうど24時間後も含める(境界値)
+    expect(isDueSoon(incomplete('2026-07-19T12:00:00+09:00'), now)).toBe(true)
+  })
+
+  it('excludes deadlines further away than 24 hours', () => {
+    expect(isDueSoon(incomplete('2026-07-19T12:00:01+09:00'), now)).toBe(false)
+    expect(isDueSoon(incomplete('2026-07-25T09:00:00+09:00'), now)).toBe(false)
+  })
+
+  it('excludes already-overdue tasks so it stays exclusive with isTaskOverdue', () => {
+    // 以前は下限が無く、期限切れタスクまで「24時間以内」に数えてしまっていた。
+    // 一覧カードの赤枠(24時間以内)とピンク枠(期限切れ)を出し分けるため、両者は排他でなければならない
+    const justPassed = incomplete('2026-07-18T11:59:00+09:00')
+    expect(isDueSoon(justPassed, now)).toBe(false)
+    expect(isTaskOverdue(justPassed.deadline, justPassed.status, now)).toBe(true)
+
+    const longPassed = incomplete('2026-07-01T09:00:00+09:00')
+    expect(isDueSoon(longPassed, now)).toBe(false)
+    expect(isTaskOverdue(longPassed.deadline, longPassed.status, now)).toBe(true)
+  })
+
+  it('never matches completed tasks', () => {
+    expect(isDueSoon({ status: 'completed', deadline: '2026-07-19T09:00:00+09:00' }, now)).toBe(false)
   })
 })

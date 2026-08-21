@@ -6,6 +6,8 @@
  *
  * このファイルの中でやっていること:
  * - pending source(画像・PDF・text)を読み取る
+ * - 解析の開始・完了・失敗をもぐたへ通知し、解析中はタスク状況に応じた
+ *   「解析中」の表情にする(画像・テキスト・PDFのどの入力でも同じ扱いにする)
  * - `runAnalysis`: 解析APIを呼び出し、結果によって次の挙動を分岐する
  *   - 解析自体が失敗した状態(status: 'failed')で返ってきた場合は、
  *     その場でエラー画面を表示する(OCR失敗などのケース)
@@ -63,6 +65,11 @@ export function AnalyzingPage(): JSX.Element {
     setAnalysisError(null)
     setCurrentAnalysis(null)
     reset()
+    // もぐたを「解析中」の表情に切り替える。画像のドラッグ&ドロップの時だけは
+    // もぐた側でも自前に切り替えているが、メニューから始めるテキスト・PDFや
+    // 失敗後の再試行はこの画面が起点になるため、ここから必ず通知する
+    // (通知が無いと、テキスト・PDFの解析中だけ通常の表情のままだった)
+    notifyMascotEventSafely('analyzing-started')
 
     try {
       const startedAt = Date.now()

@@ -129,6 +129,41 @@ describe('TaskCard labels and expansion', () => {
     )
   })
 
+  it('labels the expander in words, not just a chevron, and reveals the full description', async () => {
+    const longDescription = '全文表示の確認用の長い説明'.repeat(20)
+    renderCard({ ...task, description: longDescription })
+    const description = screen.getByText(longDescription)
+    mockOverflow(description, { overflowing: true })
+    fireEvent(window, new Event('resize'))
+
+    const expandButton = await screen.findByRole('button', { name: '内容をすべて表示' })
+    expect(expandButton).toHaveTextContent('全文を表示')
+    expect(description).toHaveClass('line-clamp-2')
+
+    fireEvent.click(expandButton)
+    const collapseButton = screen.getByRole('button', { name: '内容を折りたたむ' })
+    expect(collapseButton).toHaveTextContent('折りたたむ')
+    // 折りたたみを解除したら、省略なしで全文が読める
+    expect(description).not.toHaveClass('line-clamp-2')
+    expect(description).toHaveClass('whitespace-pre-wrap')
+    expect(description).toHaveTextContent(longDescription)
+  })
+
+  it('still shows the expander when overflow is only measurable after the first layout pass', async () => {
+    // 初回の同期計測ではまだはみ出しが確定しておらず、次のフレームで確定する場合。
+    // line-clamp済みの要素はボックスサイズが変わらずResizeObserverが再発火しないため、
+    // ここを取りこぼすと折りたたみボタンが永久に出てこなくなる
+    const longDescription = '遅れて確定する長い説明'.repeat(20)
+    renderCard({ ...task, description: longDescription })
+    const description = screen.getByText(longDescription)
+
+    expect(screen.queryByRole('button', { name: '内容をすべて表示' })).not.toBeInTheDocument()
+    mockOverflow(description, { overflowing: true })
+
+    // resizeイベントを発火させず、フレーム経過による再計測だけで出ることを確認する
+    expect(await screen.findByRole('button', { name: '内容をすべて表示' })).toBeInTheDocument()
+  })
+
   it('closes and removes expansion when updated content no longer overflows', async () => {
     const longDescription = '更新前の長い説明'.repeat(20)
     const view = renderCard({ ...task, description: longDescription })

@@ -122,6 +122,41 @@ describe('AnalyzingPage', () => {
     expect(state.navigate).toHaveBeenCalledWith(`/review/${completed.id}`, { replace: true })
   })
 
+  it.each([
+    ['image', { kind: 'image' as const, file: new File(['i'], 'a.png', { type: 'image/png' }), previewUrl: 'blob:x' }],
+    ['pdf', { kind: 'pdf' as const, file: new File(['%PDF-1.7'], '課題.pdf', { type: 'application/pdf' }) }],
+    ['text', { kind: 'text' as const, text: '課題本文' }]
+  ])('puts the mascot into its analyzing face before the %s request resolves', async (_label, source) => {
+    state.pendingSource = source
+    // 解析が終わらない状態にして、「解析中」の通知が完了前に飛んでいることを確かめる
+    state.mutate.mockReturnValue(new Promise(() => {}))
+    render(<AnalyzingPage />)
+
+    await waitFor(() =>
+      expect(state.notifyMascotEvent).toHaveBeenCalledWith('analyzing-started')
+    )
+    expect(state.notifyMascotEvent).not.toHaveBeenCalledWith('analyzing-done')
+    expect(state.notifyMascotEvent).not.toHaveBeenCalledWith('analyzing-failed')
+  })
+
+  it('returns to the analyzing face when a failed analysis is retried', async () => {
+    state.pendingSource = { kind: 'text', text: '課題本文' }
+    state.mutate.mockRejectedValueOnce(new Error('boom'))
+    render(<AnalyzingPage />)
+
+    await waitFor(() =>
+      expect(state.notifyMascotEvent).toHaveBeenCalledWith('analyzing-failed')
+    )
+    state.notifyMascotEvent.mockClear()
+    state.mutate.mockReturnValue(new Promise(() => {}))
+
+    fireEvent.click(screen.getByRole('button', { name: '同じテキストでもう一度試す' }))
+
+    await waitFor(() =>
+      expect(state.notifyMascotEvent).toHaveBeenCalledWith('analyzing-started')
+    )
+  })
+
   it('navigates to review when the success notification throws synchronously', async () => {
     state.mutate.mockResolvedValue(completed)
     state.notifyMascotEvent.mockImplementationOnce(() => {

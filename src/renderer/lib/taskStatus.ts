@@ -11,15 +11,14 @@
  * - `getRemainingDays`: 締切までの残り日数を計算する
  * - `formatRemainingLabel`: 「残り3日」「本日締切」「期限切れ」等の表示ラベルを組み立てる
  * - `isDeadlineToday` / `isDeadlineThisWeek`: 締切が今日か、今週(月曜始まり)かを判定する
- * - `isDueSoon`: 締切まで24時間以内(過ぎている場合も含む)かどうかを判定する。
- *   一覧画面のカードで炎アイコンを出す条件として使う(「期限切れ」とは別の軸)
+ * - `isDueSoon`: 締切まで24時間以内(まだ過ぎていないもの)かどうかを判定する。
+ *   一覧画面のカードで赤枠・炎アイコンを出す条件として使う(「期限切れ」とは排他)
  * - すべての関数は `now`(現在時刻)を引数で受け取れるようにしてあり、
  *   テストコードで「特定の日時を基準にした場合の挙動」を確認しやすくしている
  */
 
 import {
   differenceInCalendarDays,
-  differenceInHours,
   endOfWeek,
   isBefore,
   isSameDay,
@@ -88,8 +87,13 @@ export function isDeadlineThisWeek(deadline: string, now: Date = new Date()): bo
   return isWithinInterval(target, { start, end })
 }
 
-/** 未完了で、締切まで24時間以内(過ぎている場合も含む)かどうかを判定する */
+/**
+ * 未完了で、締切まで24時間以内(まだ過ぎていないもの)かどうかを判定する。
+ * 期限切れ(`isTaskOverdue`)とは排他になるよう、下限も見ている。
+ * 一覧カードの赤枠・炎アイコン、もぐたの念押しリマインドの条件として使う。
+ */
 export function isDueSoon(task: Pick<Task, 'status' | 'deadline'>, now: Date = new Date()): boolean {
   if (task.status === 'completed') return false
-  return differenceInHours(parseISO(task.deadline), now) <= 24
+  const remainingMs = parseISO(task.deadline).getTime() - now.getTime()
+  return remainingMs >= 0 && remainingMs <= 24 * 60 * 60 * 1000
 }

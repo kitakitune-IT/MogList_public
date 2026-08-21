@@ -31,15 +31,7 @@ const baseTask: Task = {
 
 beforeEach(() => {
   hooks.useTasks.mockReset().mockImplementation((query: TaskListQuery) => {
-    if (query.filter === 'all') {
-      const tasks = [
-        baseTask,
-        { ...baseTask, id: '22222222-2222-4222-8222-222222222222', deadline: '2000-01-01T00:00:00.000Z' },
-        { ...baseTask, id: '33333333-3333-4333-8333-333333333333', status: 'completed' as const }
-      ]
-      return { data: { tasks, total: 3, page: 1, pageSize: 200 } satisfies TaskListResponse }
-    }
-    const totals = { today: 2, completed: 3, overdue: 4 }
+    const totals = { today: 2, completed: 3, overdue: 4, upcoming: 1 }
     return {
       data: {
         tasks: [],
@@ -52,9 +44,9 @@ beforeEach(() => {
 })
 
 describe('Sidebar task labels and counts', () => {
-  it('labels the existing all route as 未完了 and keeps its existing count calculation', () => {
+  it('labels the upcoming route as 未完了 and reads every count from the backend total', () => {
     render(
-      <MemoryRouter initialEntries={['/tasks?filter=all']}>
+      <MemoryRouter initialEntries={['/tasks?filter=upcoming']}>
         <Sidebar />
       </MemoryRouter>
     )
@@ -64,7 +56,29 @@ describe('Sidebar task labels and counts', () => {
     expect(screen.getByRole('link', { name: '今日 2' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '完了 3' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '期限切れ 4' })).toBeInTheDocument()
-    expect(hooks.useTasks).toHaveBeenCalledWith({ filter: 'all', pageSize: 200 })
+  })
+
+  it('counts 未完了 with the backend upcoming filter instead of fetching 200 tasks', () => {
+    render(
+      <MemoryRouter initialEntries={['/tasks?filter=upcoming']}>
+        <Sidebar />
+      </MemoryRouter>
+    )
+
+    // 期限切れを二重に数えないよう、専用の`upcoming`フィルタを1件だけ取得して`total`を読む
+    expect(hooks.useTasks).toHaveBeenCalledWith({ filter: 'upcoming', pageSize: 1 })
     expect(hooks.useTasks).toHaveBeenCalledWith({ filter: 'today', pageSize: 1 })
+    // 200件まとめ取りしてクライアント側で数える古い方法は使わない(200件超で件数がずれるため)
+    expect(hooks.useTasks).not.toHaveBeenCalledWith({ filter: 'all', pageSize: 200 })
+  })
+
+  it('highlights 未完了 when /tasks is opened without an explicit filter', () => {
+    render(
+      <MemoryRouter initialEntries={['/tasks']}>
+        <Sidebar />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByRole('link', { name: '未完了 1' })).toHaveClass('bg-[#6B4023]')
   })
 })

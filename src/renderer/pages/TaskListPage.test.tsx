@@ -44,29 +44,43 @@ function renderPage(filter: string): void {
 }
 
 describe('TaskListPage filters', () => {
-  it('shows the existing all filter as 未完了 while excluding completed and overdue tasks', () => {
-    const tasks = [
-      baseTask,
-      { ...baseTask, id: '22222222-2222-4222-8222-222222222222', title: '期限切れ', deadline: '2000-01-01T00:00:00.000Z' },
-      { ...baseTask, id: '33333333-3333-4333-8333-333333333333', title: '完了済み', status: 'completed' as const }
-    ]
+  it('renders the upcoming filter as 未完了 and trusts the backend to exclude completed/overdue', () => {
     hooks.useTasks.mockReturnValue({
-      data: { tasks, total: 3, page: 1, pageSize: 200 } satisfies TaskListResponse,
+      data: { tasks: [baseTask], total: 1, page: 1, pageSize: 50 } satisfies TaskListResponse,
       isLoading: false,
       isError: false,
       error: null,
       refetch: vi.fn()
     })
 
-    renderPage('all')
+    renderPage('upcoming')
 
     expect(screen.getByRole('heading', { name: '未完了のタスク' })).toBeInTheDocument()
     expect(screen.getByText('期限内の未完了')).toBeInTheDocument()
-    expect(screen.queryByText('期限切れ')).not.toBeInTheDocument()
-    expect(screen.queryByText('完了済み')).not.toBeInTheDocument()
-    expect(screen.queryByText(/すべて/)).not.toBeInTheDocument()
+    // 200件まとめ取り + クライアント側の絞り込みは廃止(200件超で取りこぼしていたため)
     expect(hooks.useTasks).toHaveBeenCalledWith({
-      filter: 'all', sort: 'deadlineAsc', pageSize: 200
+      filter: 'upcoming', sort: 'deadlineAsc'
+    } satisfies TaskListQuery)
+  })
+
+  it('defaults to the upcoming filter when no filter is given', () => {
+    hooks.useTasks.mockReturnValue({
+      data: { tasks: [baseTask], total: 1, page: 1, pageSize: 50 } satisfies TaskListResponse,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn()
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/tasks']}>
+        <TaskListPage />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByRole('heading', { name: '未完了のタスク' })).toBeInTheDocument()
+    expect(hooks.useTasks).toHaveBeenCalledWith({
+      filter: 'upcoming', sort: 'deadlineAsc'
     } satisfies TaskListQuery)
   })
 
@@ -86,23 +100,20 @@ describe('TaskListPage filters', () => {
     renderPage(filter)
 
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
-    expect(hooks.useTasks).toHaveBeenCalledWith({
-      filter, sort: 'deadlineAsc', pageSize: undefined
-    })
+    expect(hooks.useTasks).toHaveBeenCalledWith({ filter, sort: 'deadlineAsc' })
   })
 
-  it('uses the 未完了 wording for the empty all-filter state', () => {
+  it('uses the 未完了 wording for the empty upcoming state', () => {
     hooks.useTasks.mockReturnValue({
-      data: { tasks: [], total: 0, page: 1, pageSize: 200 } satisfies TaskListResponse,
+      data: { tasks: [], total: 0, page: 1, pageSize: 50 } satisfies TaskListResponse,
       isLoading: false,
       isError: false,
       error: null,
       refetch: vi.fn()
     })
 
-    renderPage('all')
+    renderPage('upcoming')
 
     expect(screen.getByText('未完了のタスクはありません')).toBeInTheDocument()
-    expect(screen.queryByText('タスクはありません')).not.toBeInTheDocument()
   })
 })

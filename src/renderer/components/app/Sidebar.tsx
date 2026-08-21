@@ -7,9 +7,9 @@
  * このファイルの中でやっていること:
  * - ロゴ画像を表示する(開いている時のみ)
  * - 4つのフィルタ項目それぞれの件数を`useTasks`で取得し、右側にバッジ表示する
- *   (今日/完了/期限切れは`pageSize: 1`で取得しても`total`に全件数が入るため軽量に取れる。
- *   「すべて」だけは完了・期限切れを含まない件数にする必要があるため、多めに取得してから
- *   `getTaskDisplayStatus`で絞り込んだ件数を数える)
+ *   (`pageSize: 1`で取得しても`total`には全件数が入るため、どの項目も軽量に数えられる。
+ *   「未完了」は期限切れを別タブで数えるため、バックエンドの`upcoming`
+ *   (未完了かつ期限内)フィルタを使う)
  * - 現在`/tasks`画面でどのフィルタが選ばれているか(URLの`?filter=`)を見て、
  *   該当する項目だけ塗りつぶし表示にする
  * - サイドバーの開閉(幅を広げる/狭める)をZustandストアで管理し、ボタンで切り替える
@@ -24,13 +24,12 @@ import type { TaskFilterKey } from '@shared/types/api'
 import logo from '@renderer/assets/logo.png'
 import { TaskCalendar } from '@renderer/components/task/TaskCalendar'
 import { useTasks } from '@renderer/hooks/useTasks'
-import { getTaskDisplayStatus } from '@renderer/lib/taskStatus'
 import { useSidebarStore } from '@renderer/stores/sidebarStore'
 
 // サイドバーに表示するフィルタ項目の一覧(この並び順で表示される)
 const FILTER_ITEMS: { key: TaskFilterKey; label: string }[] = [
   { key: 'today', label: '今日' },
-  { key: 'all', label: '未完了' },
+  { key: 'upcoming', label: '未完了' },
   { key: 'completed', label: '完了' },
   { key: 'overdue', label: '期限切れ' }
 ]
@@ -40,21 +39,25 @@ export function Sidebar(): JSX.Element {
   const location = useLocation()
   const [searchParams] = useSearchParams()
 
-  // /tasks画面にいる時だけ、現在選択中のフィルタを判定する(それ以外の画面では何も選択されていない扱い)
-  const activeFilter = location.pathname === '/tasks' ? (searchParams.get('filter') ?? 'all') : null
+  // /tasks画面にいる時だけ、現在選択中のフィルタを判定する(それ以外の画面では何も選択されていない扱い)。
+  // フィルタ指定なしで開いた場合は「未完了」タブを選択中として扱う(TaskListPageの既定値と揃える)
+  const activeFilter =
+    location.pathname === '/tasks' ? (searchParams.get('filter') ?? 'upcoming') : null
 
-  // 今日/完了/期限切れは、1件だけ取得すればtotalに全体件数が入る
+  // どのフィルタも1件だけ取得すればtotalに全体件数が入る。
+  // 「未完了」は期限切れを別タブで数えるため、専用の`upcoming`(未完了かつ期限内)を使う
+  // (以前は全件を200件だけ取得してクライアント側で数えており、200件を超えると
+  //  件数が実際より少なく表示されてしまっていた)
   const todayCount = useTasks({ filter: 'today', pageSize: 1 }).data?.total
   const completedCount = useTasks({ filter: 'completed', pageSize: 1 }).data?.total
   const overdueCount = useTasks({ filter: 'overdue', pageSize: 1 }).data?.total
-  // 「すべて」は完了・期限切れを含まないため、多めに取得してから絞り込んだ件数を数える
-  const allTasksData = useTasks({ filter: 'all', pageSize: 200 }).data
-  const allCount = allTasksData?.tasks.filter((task) => getTaskDisplayStatus(task) === 'incomplete').length
+  const upcomingCount = useTasks({ filter: 'upcoming', pageSize: 1 }).data?.total
 
   const countByFilter: Record<TaskFilterKey, number | undefined> = {
     today: todayCount,
-    all: allCount,
+    all: undefined,
     incomplete: undefined,
+    upcoming: upcomingCount,
     completed: completedCount,
     overdue: overdueCount,
     dueSoon: undefined,

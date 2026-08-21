@@ -14,8 +14,9 @@ import type { TaskFilterKey, TaskSortKey } from '@shared/types/api'
 
 // フィルタボタンの選択肢一覧(表示順もこの並びになる)
 const FILTERS: { key: TaskFilterKey; label: string }[] = [
-  { key: 'all', label: '未完了' },
+  { key: 'upcoming', label: '未完了' },
   { key: 'incomplete', label: '未完了（期限切れを含む）' },
+  { key: 'all', label: 'すべて' },
   { key: 'completed', label: '完了' },
   { key: 'overdue', label: '期限切れ' },
   { key: 'today', label: '今日' },

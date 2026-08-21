@@ -146,7 +146,7 @@ describe('task CRUD API', () => {
     expect(detailResponse.json<Task>()).toEqual(task)
   })
 
-  it('filters today to incomplete tasks and keeps a past-due today task in overdue too', async () => {
+  it('filters today to still-pending tasks and moves a past-due today task to overdue only', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-08-07T20:00:00+09:00'))
     const server = await createTestServer()
@@ -172,12 +172,104 @@ describe('task CRUD API', () => {
       return response.json<TaskListResponse>()
     }
 
+    // Bは今日締切だが20:00時点で既に17:00を過ぎている。期限切れ専用タブだけで数え、
+    // 「今日」には出さない(同じタスクを複数タブで二重に数えないため)
     const today = await list('today')
-    expect(today.total).toBe(2)
-    expect(today.tasks.map((task) => task.title)).toEqual(['B', 'A'])
+    expect(today.total).toBe(1)
+    expect(today.tasks.map((task) => task.title)).toEqual(['A'])
     expect((await list('overdue')).tasks.map((task) => task.title)).toEqual(['E', 'B'])
     expect((await list('completed')).tasks.map((task) => task.title)).toEqual(['C'])
     expect((await list('incomplete')).tasks.map((task) => task.title)).toEqual(['E', 'B', 'A', 'D'])
+  })
+
+  it('keeps every remaining-work filter disjoint from overdue', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 2026-08-22は土曜。月曜始まりの週は 08/17〜08/23
+    vi.setSystemTime(new Date('2026-08-22T01:15:00+09:00'))
+    const server = await createTestServer()
+    for (const input of [
+      { title: '今週だが期限切れ', deadline: '2026-08-21T16:59:00+09:00' },
+      { title: '今週でまだ間に合う', deadline: '2026-08-23T23:59:00+09:00' },
+      { title: '来週', deadline: '2026-08-24T23:59:00+09:00' }
+    ]) {
+      await createTask(server, input)
+    }
+
+    const list = async (filter: string): Promise<TaskListResponse> => {
+      const response = await server.inject({ method: 'GET', url: `/api/v1/tasks?filter=${filter}` })
+      expect(response.statusCode).toBe(200)
+      return response.json<TaskListResponse>()
+    }
+
+    // 期限切れの1件が「今週締切」にも数えられて2件になっていたのが元の不具合
+    const thisWeek = await list('thisWeek')
+    expect(thisWeek.tasks.map((task) => task.title)).toEqual(['今週でまだ間に合う'])
+    expect(thisWeek.total).toBe(1)
+
+    const overdueIds = new Set((await list('overdue')).tasks.map((task) => task.id))
+    expect(overdueIds.size).toBe(1)
+    for (const filter of ['upcoming', 'dueSoon', 'today', 'thisWeek']) {
+      const body = await list(filter)
+      expect(body.tasks.some((task) => overdueIds.has(task.id))).toBe(false)
+    }
+  })
+
+  it('keeps dueSoon exclusive with overdue and matches the status-summary threshold', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-08-07T20:00:00+09:00'))
+    const server = await createTestServer()
+    for (const input of [
+      { title: '期限切れ', deadline: '2026-08-06T23:59:00+09:00' },
+      { title: '1分前に締切', deadline: '2026-08-07T19:59:00+09:00' },
+      { title: '24時間以内', deadline: '2026-08-08T10:00:00+09:00' },
+      { title: 'ちょうど24時間後', deadline: '2026-08-08T20:00:00+09:00' },
+      { title: '24時間より先', deadline: '2026-08-08T20:00:01+09:00' }
+    ]) {
+      await createTask(server, input)
+    }
+
+    const list = async (filter: string): Promise<TaskListResponse> => {
+      const response = await server.inject({ method: 'GET', url: `/api/v1/tasks?filter=${filter}` })
+      expect(response.statusCode).toBe(200)
+      return response.json<TaskListResponse>()
+    }
+
+    // 締切を過ぎたものは`dueSoon`に入らない(以前は下限が無く期限切れも含んでしまっていた)
+    const dueSoon = await list('dueSoon')
+    expect(dueSoon.tasks.map((task) => task.title)).toEqual(['24時間以内', 'ちょうど24時間後'])
+    const overdue = await list('overdue')
+    expect(overdue.tasks.map((task) => task.title)).toEqual(['期限切れ', '1分前に締切'])
+    // 両者は排他
+    const dueSoonIds = new Set(dueSoon.tasks.map((task) => task.id))
+    expect(overdue.tasks.some((task) => dueSoonIds.has(task.id))).toBe(false)
+
+    // status-summaryの`dueWithin24Hours`と件数が一致する(定義が2箇所でずれていた)
+    const summary = await server.inject({ method: 'GET', url: '/api/v1/tasks/status-summary' })
+    expect(summary.json().counts.dueWithin24Hours).toBe(dueSoon.total)
+  })
+
+  it('excludes overdue tasks from the upcoming filter used by the 未完了 tab', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-08-07T20:00:00+09:00'))
+    const server = await createTestServer()
+    for (const input of [
+      { title: '期限切れ', deadline: '2026-08-06T23:59:00+09:00' },
+      { title: '期限内', deadline: '2026-08-09T23:59:00+09:00' }
+    ]) {
+      await createTask(server, input)
+    }
+    const completed = await createTask(server, { title: '完了済み', deadline: '2026-08-09T23:59:00+09:00' })
+    await server.inject({
+      method: 'PATCH',
+      url: `/api/v1/tasks/${completed.id}/status`,
+      payload: { status: 'completed' }
+    })
+
+    const response = await server.inject({ method: 'GET', url: '/api/v1/tasks?filter=upcoming' })
+    expect(response.statusCode).toBe(200)
+    const body = response.json<TaskListResponse>()
+    expect(body.tasks.map((task) => task.title)).toEqual(['期限内'])
+    expect(body.total).toBe(1)
   })
 
   it('excludes completed tasks from thisWeek, even when their deadline falls inside the week', async () => {

@@ -51,7 +51,7 @@ export function App(): JSX.Element {
           {/* サイドバー+トップバー+本文、という共通レイアウト */}
           <AppShell>
             <Routes>
-              <Route path="/" element={<Navigate to="/tasks?filter=all" replace />} />
+              <Route path="/" element={<Navigate to="/tasks?filter=upcoming" replace />} />
               <Route path="/onboarding" element={<OnboardingPage />} />
               <Route path="/tasks" element={<TaskListPage />} />
               <Route path="/tasks/new" element={<TaskCreatePage />} />

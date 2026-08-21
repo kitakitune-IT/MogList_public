@@ -5,11 +5,10 @@
  * サイドバーで選んだフィルタ(URLの`?filter=`)に応じて表示内容と見出しを切り替えます。
  *
  * このファイルの中でやっていること:
- * - URLの`?filter=`から現在のフィルタを読み取り(無ければ`all`)、`useTasks`に渡す
- * - フィルタごとに見出し文言を出し分ける(今日のタスク/すべてのタスク/完了したタスク/期限切れのタスク)
- * - 「すべて」は、完了・期限切れタスク専用のタブが別にあるため、それらを含めない
- *   (未完了かつ期限内のタスクだけを表示する)。バックエンドには`filter: 'all'`を投げつつ、
- *   結果を`getTaskDisplayStatus`で絞り込んでいる
+ * - URLの`?filter=`から現在のフィルタを読み取り(無ければ`upcoming`)、`useTasks`に渡す
+ * - フィルタごとに見出し文言を出し分ける(今日のタスク/未完了のタスク/完了したタスク/期限切れのタスク)
+ * - 「未完了」(`upcoming`)は、完了・期限切れタスク専用のタブが別にあるため、
+ *   未完了かつ期限内のタスクだけを表示する。絞り込みはバックエンド側で完結する
  * - 並び替え(締切が近い順など)は右上の小さなドロップダウンで選ぶ
  * - 右下に固定表示される「+」ボタンから、新規タスク登録画面(/tasks/new)へ移動する
  * - タスクが無い時は、もぐたのイラスト付きの空状態を表示する
@@ -17,7 +16,7 @@
 
 import { isSameDay, parseISO } from 'date-fns'
 import { Filter, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { Task, TaskFilterKey, TaskSortKey } from '@shared/types/api'
 import emptyMoguta from '@renderer/assets/illustrations/empty_moguta.png'
@@ -25,12 +24,12 @@ import { ErrorState } from '@renderer/components/feedback/ErrorState'
 import { LoadingState } from '@renderer/components/feedback/LoadingState'
 import { TaskList } from '@renderer/components/task/TaskList'
 import { useTasks } from '@renderer/hooks/useTasks'
-import { getTaskDisplayStatus } from '@renderer/lib/taskStatus'
 import { useCalendarSelectionStore } from '@renderer/stores/calendarSelectionStore'
 
 const TITLE_BY_FILTER: Record<TaskFilterKey, string> = {
   today: '今日のタスク',
-  all: '未完了のタスク',
+  all: 'すべてのタスク',
+  upcoming: '未完了のタスク',
   incomplete: '未完了のタスク',
   completed: '完了したタスク',
   overdue: '期限切れのタスク',
@@ -40,7 +39,8 @@ const TITLE_BY_FILTER: Record<TaskFilterKey, string> = {
 
 const EMPTY_LABEL_BY_FILTER: Record<TaskFilterKey, string> = {
   today: '今日のタスクはありません',
-  all: '未完了のタスクはありません',
+  all: 'タスクはありません',
+  upcoming: '未完了のタスクはありません',
   incomplete: '未完了のタスクはありません',
   completed: '完了したタスクはありません',
   overdue: '期限切れのタスクはありません',
@@ -56,24 +56,27 @@ const SORTS: { key: TaskSortKey; label: string }[] = [
 
 export function TaskListPage(): JSX.Element {
   const [searchParams] = useSearchParams()
-  const filter = (searchParams.get('filter') as TaskFilterKey | null) ?? 'all'
+  const filter = (searchParams.get('filter') as TaskFilterKey | null) ?? 'upcoming'
   const [sort, setSort] = useState<TaskSortKey>('deadlineAsc')
   const [sortMenuOpen, setSortMenuOpen] = useState(false)
   // サイドバーのミニカレンダーで選んだ日付(選択中はその日締切のタスクだけに絞り込む)
   const selectedDate = useCalendarSelectionStore((state) => state.selectedDate)
   const setSelectedDate = useCalendarSelectionStore((state) => state.setSelectedDate)
 
-  // 「すべて」は完了・期限切れを含まないため、バックエンドから多めに取得してから絞り込む
-  const { data, isLoading, isError, error, refetch } = useTasks({
-    filter,
-    sort,
-    pageSize: filter === 'all' ? 200 : undefined
-  })
-  const baseTasks: Task[] = data
-    ? filter === 'all'
-      ? data.tasks.filter((task) => getTaskDisplayStatus(task) === 'incomplete')
-      : data.tasks
-    : []
+  // サイドバーで別のフィルタを選んだら、カレンダーの日付選択は解除する。
+  // 解除しないと、選んだ日付との重なりが無い場合に、サイドバーの件数は1以上なのに
+  // 一覧だけ空、という食い違って見える状態になってしまう
+  useEffect(() => {
+    setSelectedDate(null)
+    // フィルタが切り替わった時だけ解除したいので、依存は`filter`のみにする
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter])
+
+  // 絞り込みはすべてバックエンド側で完結する(「未完了」は`upcoming`=未完了かつ期限内)。
+  // 以前は`all`を200件だけ取得してクライアント側で絞り込んでいたため、
+  // 件数が200件を超えると一部のタスクが表示されなくなっていた
+  const { data, isLoading, isError, error, refetch } = useTasks({ filter, sort })
+  const baseTasks: Task[] = data?.tasks ?? []
   // カレンダーで日付を選んでいる時は、その日が締切のタスクだけに絞り込む
   const tasks = selectedDate
     ? baseTasks.filter((task) => isSameDay(parseISO(task.deadline), selectedDate))
@@ -132,7 +135,22 @@ export function TaskListPage(): JSX.Element {
 
       {!isLoading && !isError && tasks.length === 0 && (
         <div className="flex flex-col items-center gap-4 pt-16 text-center">
-          <p className="text-base text-text-base">{EMPTY_LABEL_BY_FILTER[filter]}</p>
+          {/* カレンダーで日付を絞り込んでいる時は、それが原因で空になっていることを明示する
+              (単に「タスクはありません」とだけ出ると、件数バッジと食い違って見えてしまう) */}
+          <p className="text-base text-text-base">
+            {selectedDate
+              ? `${selectedDate.getMonth() + 1}月${selectedDate.getDate()}日が締切の${TITLE_BY_FILTER[filter]}はありません`
+              : EMPTY_LABEL_BY_FILTER[filter]}
+          </p>
+          {selectedDate && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate(null)}
+              className="text-sm text-primary underline"
+            >
+              日付の絞り込みを解除して表示
+            </button>
+          )}
           <img src={emptyMoguta} alt="もぐた" className="h-48 w-48 object-contain" />
         </div>
       )}

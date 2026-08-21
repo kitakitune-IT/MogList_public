@@ -5,7 +5,7 @@
  * 締切バッジ・解析元ファイル名・削除/編集ボタンを1枚のカードにまとめています。
  *
  * このファイルの中でやっていること:
- * - `isDueSoon`(締切24時間以内、期限切れも含む)なら赤枠+炎アイコンにする
+ * - 締切24時間以内、または期限切れなら赤枠+炎アイコンにする
  * - 完了したタスクは、完了タスク.png通りのオレンジ寄りの背景色にする
  * - 左の丸アイコンをクリックすると、完了/未完了をその場で切り替える
  *   (完了時は「どんぐり」アイコンに変わる)
@@ -29,7 +29,7 @@ import { ConfirmDialog } from '@renderer/components/feedback/ConfirmDialog'
 import { useToast } from '@renderer/components/feedback/ToastProvider'
 import { useDeleteTask, useUpdateTaskStatus } from '@renderer/hooks/useTaskMutations'
 import { useElementOverflow } from '@renderer/hooks/useElementOverflow'
-import { isDueSoon } from '@renderer/lib/taskStatus'
+import { isDueSoon, isTaskOverdue } from '@renderer/lib/taskStatus'
 
 export function TaskCard({ task }: { task: Task }): JSX.Element {
   const navigate = useNavigate()
@@ -40,7 +40,9 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
   const { showToast } = useToast()
 
   const isCompleted = task.status === 'completed'
-  const isUrgent = !isCompleted && isDueSoon(task)
+  // 締切24時間以内、または期限切れなら赤枠+炎アイコンにする。
+  // `isDueSoon`は期限切れと排他になったため、期限切れも急ぎ扱いにするには明示的に足す
+  const isUrgent = !isCompleted && (isDueSoon(task) || isTaskOverdue(task.deadline, task.status))
   const borderClass = isUrgent ? 'border-danger' : 'border-primary/60'
   const badgeClass = isUrgent ? 'bg-danger text-white' : 'bg-primary text-white'
   // 完了タスク.pngに合わせ、完了したタスクだけ背景をオレンジ寄りの色にする
@@ -197,18 +199,25 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
 
           {canExpand && (
             <div className="mt-1 flex justify-end">
+              {/* アイコンだけだと折りたためることに気づかれにくいため、文言も添える */}
               <button
                 type="button"
                 onClick={() => setExpanded((value) => !value)}
                 aria-expanded={expanded}
                 aria-controls={contentId}
                 aria-label={expanded ? '内容を折りたたむ' : '内容をすべて表示'}
-                className="rounded-full p-1 text-muted transition hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                className="flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted transition hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
               >
                 {expanded ? (
-                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                  <>
+                    折りたたむ
+                    <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                  </>
                 ) : (
-                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  <>
+                    全文を表示
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  </>
                 )}
               </button>
             </div>

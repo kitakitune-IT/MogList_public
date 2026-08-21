@@ -10,6 +10,7 @@ import {
 } from '@shared/types/api'
 import { TaskRepository } from '../repositories/taskRepository'
 import { taskEvents } from '../taskEvents'
+import { URGENT_WINDOW_MS } from './taskStatusSummaryService'
 
 export class TaskService {
   constructor(private readonly repository: TaskRepository) {}
@@ -144,15 +145,20 @@ function matchesFilter(
       return task.status === 'completed'
     case 'overdue':
       return task.status === 'incomplete' && new Date(task.deadline) < now
-    case 'dueSoon':
-      return (
-        task.status === 'incomplete' &&
-        new Date(task.deadline).getTime() < now.getTime() + 24 * 60 * 60 * 1000
-      )
+    case 'upcoming':
+      // 画面上の「未完了」タブ
+      return isPending(task, now)
+    case 'dueSoon': {
+      // 「24時間以内」は、まだ締切を過ぎていないものだけを指す(期限切れとは排他)。
+      // 下限を入れないと期限切れタスクまで24時間以内として数えてしまい、
+      // status-summaryの`dueWithin24Hours`と食い違っていた
+      if (!isPending(task, now)) return false
+      return new Date(task.deadline).getTime() - now.getTime() <= URGENT_WINDOW_MS
+    }
     case 'today':
-      return task.status === 'incomplete' && isSameLocalDate(new Date(task.deadline), now)
+      return isPending(task, now) && isSameLocalDate(new Date(task.deadline), now)
     case 'thisWeek': {
-      if (task.status !== 'incomplete') return false
+      if (!isPending(task, now)) return false
       const deadline = new Date(task.deadline)
       const start = startOfLocalWeek(now)
       const end = new Date(start)
@@ -162,6 +168,16 @@ function matchesFilter(
     default:
       return true
   }
+}
+
+/**
+ * 「まだ間に合う(未完了かつ締切前)」タスクかどうか。
+ * 残り作業を表すフィルタ(upcoming/dueSoon/today/thisWeek)は、すべてこれを土台にする。
+ * 期限切れは専用の`overdue`フィルタだけで数え、同じタスクが複数のタブで
+ * 二重に数えられないようにするため(「今週締切1件のはずが2件」の原因だった)。
+ */
+function isPending(task: Task, now: Date): boolean {
+  return task.status === 'incomplete' && new Date(task.deadline) >= now
 }
 
 function isSameLocalDate(left: Date, right: Date): boolean {

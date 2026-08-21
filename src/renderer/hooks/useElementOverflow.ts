@@ -22,11 +22,18 @@ export function useElementOverflow<TElement extends HTMLElement>(
     if (!element) return
 
     measure()
+    // 同期の計測だけだと、フォントの適用やflexの幅確定が終わる前の値を読んでしまい
+    // 「はみ出していない」と誤判定することがある。行数を固定するline-clamp/truncateを
+    // 当てた要素は、はみ出してもボックスサイズが変わらないためResizeObserverが
+    // 再発火せず、その誤判定が直らないまま折りたたみボタンが出なくなる。
+    // 次のフレームでもう一度測り直して取りこぼしを防ぐ。
+    const frame = requestAnimationFrame(measure)
     const observer =
       typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
     observer?.observe(element)
     window.addEventListener('resize', measure)
     return () => {
+      cancelAnimationFrame(frame)
       observer?.disconnect()
       window.removeEventListener('resize', measure)
     }

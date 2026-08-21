@@ -24,7 +24,7 @@ import {
   type UpdateTaskInput
 } from '@shared/types/api'
 import { useMockSettingsStore } from '@renderer/stores/mockSettingsStore'
-import { isDeadlineThisWeek, isDeadlineToday, isTaskOverdue } from '@renderer/lib/taskStatus'
+import { isDeadlineThisWeek, isDeadlineToday, isDueSoon, isTaskOverdue } from '@renderer/lib/taskStatus'
 import * as taskStore from '../data/taskStore'
 
 /** 指定したミリ秒だけ待つ(本物のAPI通信のような遅延を演出するため) */
@@ -84,18 +84,27 @@ export function matchesMockTaskFilter(task: Task, filter: NonNullable<TaskListQu
       return task.status === 'completed'
     case 'overdue':
       return isTaskOverdue(task.deadline, task.status)
+    case 'upcoming':
+      // 画面上の「未完了」タブ
+      return isPending(task)
     case 'dueSoon':
-      return (
-        task.status === 'incomplete' &&
-        new Date(task.deadline).getTime() < Date.now() + 24 * 60 * 60 * 1000
-      )
+      // 「24時間以内」はまだ締切を過ぎていないものだけ(期限切れとは排他)
+      return isDueSoon(task)
     case 'today':
-      return task.status === 'incomplete' && isDeadlineToday(task.deadline)
+      return isPending(task) && isDeadlineToday(task.deadline)
     case 'thisWeek':
-      return task.status === 'incomplete' && isDeadlineThisWeek(task.deadline)
+      return isPending(task) && isDeadlineThisWeek(task.deadline)
     default:
       return true
   }
+}
+
+/**
+ * 「まだ間に合う(未完了かつ締切前)」タスクかどうか。バックエンドの同名関数と揃えている。
+ * 残り作業を表すフィルタは、期限切れを専用タブだけで数えるためこれを土台にする。
+ */
+function isPending(task: Task): boolean {
+  return task.status === 'incomplete' && !isTaskOverdue(task.deadline, task.status)
 }
 
 /** 課題を1件取得する */

@@ -8,7 +8,7 @@
  *
  * このファイルの中でやっていること:
  * - `OnboardingOverlay`が完了(最終ステップ)またはスキップされたら、
- *   `hasSeenOnboarding`を永続化して`/tasks?filter=all`へ遷移する
+ *   `hasSeenOnboarding`を永続化して`/tasks?filter=upcoming`へ遷移する
  */
 
 import { useNavigate } from 'react-router-dom'
@@ -22,7 +22,7 @@ export function OnboardingPage(): JSX.Element {
 
   const handleFinish = (): void => {
     markOnboardingSeen()
-    navigate('/tasks?filter=all', { replace: true })
+    navigate('/tasks?filter=upcoming', { replace: true })
   }
 
   return (

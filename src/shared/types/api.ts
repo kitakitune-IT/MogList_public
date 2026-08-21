@@ -147,8 +147,27 @@ export interface UpdateTaskInput {
 // 課題一覧の並び替え方法
 export type TaskSortKey = 'deadlineAsc' | 'createdAtDesc' | 'subject'
 
-// 課題一覧のフィルタ条件(すべて/未完了/完了/期限切れ/24時間以内/今日/今週)
-export type TaskFilterKey = 'all' | 'incomplete' | 'completed' | 'overdue' | 'dueSoon' | 'today' | 'thisWeek'
+/**
+ * 課題一覧のフィルタ条件。
+ * - `all`: 絞り込みなし(完了・期限切れも含む全件)
+ * - `incomplete`: 未完了(期限切れも含む。status === 'incomplete' そのもの)
+ * - `upcoming`: 未完了かつ締切がまだ過ぎていないもの(画面上の「未完了」タブはこれ。
+ *   期限切れは専用タブがあるため、二重に数えないよう除外する)
+ * - `completed`: 完了
+ * - `overdue`: 期限切れ(未完了かつ締切超過)
+ * - `dueSoon`: 締切まで24時間以内(まだ過ぎていないもの。`overdue`とは排他)
+ * - `today`: 締切が今日(未完了)
+ * - `thisWeek`: 締切が今週(月曜始まり、未完了)
+ */
+export type TaskFilterKey =
+  | 'all'
+  | 'incomplete'
+  | 'upcoming'
+  | 'completed'
+  | 'overdue'
+  | 'dueSoon'
+  | 'today'
+  | 'thisWeek'
 
 // 課題一覧を取得する時に指定できるクエリパラメータ
 export interface TaskListQuery {

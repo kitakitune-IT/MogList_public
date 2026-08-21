@@ -26,6 +26,7 @@ export default {
         success: '#4F9D69',
         warning: '#E3A84B',
         danger: '#D95D5D',
+        notice: '#E38AA6',
         'text-base': '#2F2A25',
         muted: '#7A7168'
       },
