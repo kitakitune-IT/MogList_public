@@ -116,4 +116,24 @@ describe('TaskListPage filters', () => {
 
     expect(screen.getByText('未完了のタスクはありません')).toBeInTheDocument()
   })
+
+  it('reserves room for the floating add button so card actions stay clickable', () => {
+    hooks.useTasks.mockReturnValue({
+      data: { tasks: [baseTask], total: 1, page: 1, pageSize: 50 } satisfies TaskListResponse,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn()
+    })
+
+    renderPage('upcoming')
+
+    // 右下固定の「+」ボタンは、カード右上の削除/編集ボタンと同じ列に重なるため、
+    // その位置に来たカードのボタンがクリックを奪われていた
+    const addButton = screen.getByRole('link', { name: 'タスクを追加' })
+    expect(addButton).toHaveClass('fixed')
+    const page = addButton.parentElement as HTMLElement
+    expect(page.className).toContain('pb-24')
+    expect(page.className).toContain('pr-16')
+  })
 })

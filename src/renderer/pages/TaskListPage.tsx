@@ -82,8 +82,11 @@ export function TaskListPage(): JSX.Element {
     ? baseTasks.filter((task) => isSameDay(parseISO(task.deadline), selectedDate))
     : baseTasks
 
+  // 右下に固定表示される「+」ボタンは、カード右上の削除/編集ボタンとちょうど
+  // 同じ列に重なり、その位置に来たカードのボタンがクリックを奪われてしまう。
+  // 追加ボタンぶんの余白を右下に確保して、重ならないようにする
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-24 pr-16">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold text-text-base">{TITLE_BY_FILTER[filter]}</h1>
 
