@@ -17,9 +17,10 @@
  */
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useRef } from 'react'
+import { useForm, type FieldErrors } from 'react-hook-form'
 import type { AssignmentAnalysis } from '@shared/types/api'
+import { useToast } from '@renderer/components/feedback/ToastProvider'
 import { taskFormSchema, type TaskFormValues } from '@renderer/schemas/taskForm'
 import type { PendingAnalysisSource } from '@renderer/stores/pendingAnalysisSourceStore'
 import { AnalysisSourcePreview } from './AnalysisSourcePreview'
@@ -46,6 +47,7 @@ export function AnalysisReviewForm({
   onChangeSource
 }: AnalysisReviewFormProps): JSX.Element {
   const changeLabel = source.kind === 'pdf' ? 'PDF変更' : source.kind === 'text' ? 'テキスト変更' : '画像変更'
+  const { showToast } = useToast()
   const {
     register,
     handleSubmit,
@@ -56,13 +58,36 @@ export function AnalysisReviewForm({
     defaultValues
   })
 
-  // 親から渡される解析結果(defaultValues)が変わるたびに、フォームの内容を作り直す
+  // 親から渡される解析結果(defaultValues)が変わるたびに、フォームの内容を作り直す。
+  // ただし「中身が本当に変わった時」だけにする。オブジェクトの同一性だけで判定すると、
+  // 親が毎renderで新しいオブジェクトを渡した場合に毎回resetが走り、
+  // 入力エラーの表示やユーザーが手で直した内容が即座に消えてしまう
+  // (「登録」を押しても何も起きないように見える原因だった)
+  const appliedValuesRef = useRef<string | null>(null)
   useEffect(() => {
+    const serialized = JSON.stringify(defaultValues)
+    if (appliedValuesRef.current === serialized) return
+    appliedValuesRef.current = serialized
     reset(defaultValues)
   }, [defaultValues, reset])
 
+  // 入力に不備があると送信は行われないが、既定では該当欄の下に小さな赤い文字が
+  // 出るだけなので、「登録ボタンが反応しない」ように見えてしまう。
+  // (AIが生成した説明が2000文字を超えている時などに起きやすい)
+  // トーストで理由を知らせ、最初の不備の位置まで画面をスクロールする。
+  const handleInvalid = (formErrors: FieldErrors<TaskFormValues>): void => {
+    const firstMessage = Object.values(formErrors).find((error) => error?.message)?.message
+    showToast(firstMessage ?? '入力内容を確認してください。', 'error')
+    document
+      .querySelector('[data-invalid="true"]')
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="grid gap-8 md:grid-cols-[320px_1fr]">
+    <form
+      onSubmit={handleSubmit(onSubmit, handleInvalid)}
+      className="grid gap-8 md:grid-cols-[320px_1fr]"
+    >
       <div className="space-y-4">
         <AnalysisSourcePreview source={source} imageSrc={analysis.sourceImageUrl} />
         <button
@@ -77,26 +102,46 @@ export function AnalysisReviewForm({
       <div className="space-y-5">
         <div>
           <label className="mb-1 block text-sm font-medium text-text-base">タスク名</label>
-          <input {...register('title')} className={inputClass} placeholder="例: 第5回レポート" />
+          <input
+            {...register('title')}
+            data-invalid={errors.title ? 'true' : undefined}
+            className={inputClass}
+            placeholder="例: 第5回レポート"
+          />
           {errors.title && <p className="mt-1 text-xs text-danger">{errors.title.message}</p>}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1 block text-sm font-medium text-text-base">締切日</label>
-            <input type="date" {...register('deadlineDate')} className={inputClass} />
+            <input
+              type="date"
+              {...register('deadlineDate')}
+              data-invalid={errors.deadlineDate ? 'true' : undefined}
+              className={inputClass}
+            />
             {errors.deadlineDate && <p className="mt-1 text-xs text-danger">{errors.deadlineDate.message}</p>}
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-text-base">締切時間</label>
-            <input type="time" {...register('deadlineTime')} className={inputClass} />
+            <input
+              type="time"
+              {...register('deadlineTime')}
+              data-invalid={errors.deadlineTime ? 'true' : undefined}
+              className={inputClass}
+            />
             {errors.deadlineTime && <p className="mt-1 text-xs text-danger">{errors.deadlineTime.message}</p>}
           </div>
         </div>
 
         <div>
           <label className="mb-1 block text-sm font-medium text-text-base">提出方法</label>
-          <input {...register('submissionMethod')} className={inputClass} placeholder="例: teamsにPDFを提出" />
+          <input
+            {...register('submissionMethod')}
+            data-invalid={errors.submissionMethod ? 'true' : undefined}
+            className={inputClass}
+            placeholder="例: teamsにPDFを提出"
+          />
           {errors.submissionMethod && (
             <p className="mt-1 text-xs text-danger">{errors.submissionMethod.message}</p>
           )}
@@ -104,7 +149,12 @@ export function AnalysisReviewForm({
 
         <div>
           <label className="mb-1 block text-sm font-medium text-text-base">詳細</label>
-          <textarea {...register('description')} rows={5} className={inputClass} />
+          <textarea
+            {...register('description')}
+            data-invalid={errors.description ? 'true' : undefined}
+            rows={5}
+            className={inputClass}
+          />
           {errors.description && <p className="mt-1 text-xs text-danger">{errors.description.message}</p>}
         </div>
 

@@ -16,7 +16,7 @@
  */
 
 import { ImageOff } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AnalysisReviewForm } from '@renderer/components/analysis/AnalysisReviewForm'
 import { EmptyState } from '@renderer/components/feedback/EmptyState'
@@ -25,7 +25,7 @@ import { mapAnalysisResultToFormValues } from '@renderer/features/analysis/mapAn
 import { useCreateTask } from '@renderer/hooks/useTaskMutations'
 import { combineDeadline } from '@renderer/lib/deadline'
 import { notifyMascotEventSafely } from '@renderer/lib/notifyMascotEventSafely'
-import type { TaskFormValues } from '@renderer/schemas/taskForm'
+import { emptyTaskFormValues, type TaskFormValues } from '@renderer/schemas/taskForm'
 import { useAnalysisStore } from '@renderer/stores/analysisStore'
 import { usePendingAnalysisSourceStore } from '@renderer/stores/pendingAnalysisSourceStore'
 
@@ -54,6 +54,15 @@ export function AnalysisReview(): JSX.Element {
 
   // URLのIDとストアに保存されている解析結果のIDが一致する時だけ、その結果を使う
   const analysis = currentAnalysis && currentAnalysis.id === analysisId ? currentAnalysis : null
+
+  // 解析結果が変わった時だけ新しいオブジェクトにする。毎回作り直すと、
+  // フォーム側の`reset(defaultValues)`が再renderのたびに走ってしまい、
+  // 入力エラーの表示や手で直した内容がすぐ消えてしまう
+  // (「登録」を押しても何も起きないように見える原因だった)
+  const defaultValues = useMemo(
+    () => (analysis?.result ? mapAnalysisResultToFormValues(analysis.result) : emptyTaskFormValues),
+    [analysis?.result]
+  )
 
   // 解析結果が見つからない場合(リロード等でストアの中身が消えた場合)の表示
   if (!analysis || !pendingSource) {
@@ -123,7 +132,7 @@ export function AnalysisReview(): JSX.Element {
       <AnalysisReviewForm
         analysis={analysis}
         source={pendingSource}
-        defaultValues={mapAnalysisResultToFormValues(analysis.result)}
+        defaultValues={defaultValues}
         isSubmitting={createTaskMutation.isPending}
         onSubmit={handleSubmit}
         onChangeSource={handleChangeSource}
