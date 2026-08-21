@@ -19,7 +19,7 @@
 
 import { format, parseISO } from 'date-fns'
 import { ChevronDown, ChevronUp, Clock, Flame, ImageIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Task } from '@shared/types/api'
 import acornIcon from '@renderer/assets/illustrations/acorn.png'
@@ -35,6 +35,7 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
   const navigate = useNavigate()
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const toggleButtonRef = useRef<HTMLButtonElement>(null)
   const deleteTaskMutation = useDeleteTask()
   const updateStatusMutation = useUpdateTaskStatus()
   const { showToast } = useToast()
@@ -67,6 +68,19 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
   useEffect(() => {
     setExpanded(false)
   }, [task.id, task.description, task.subject, task.submissionMethod])
+
+  // 開閉でカードの高さが変わってもボタンを押せる位置に留める。
+  // 展開するとボタンが下へ移動するため、画面外へ出た場合は見える位置まで戻す
+  // (戻さないと、さっきまでボタンがあった場所を押しても本文に当たるだけで
+  //  「折りたたむが効かない」ように見えてしまう)
+  useEffect(() => {
+    const button = toggleButtonRef.current
+    if (!button) return
+    const { top, bottom } = button.getBoundingClientRect()
+    if (top < 0 || bottom > window.innerHeight) {
+      button.scrollIntoView({ block: 'nearest' })
+    }
+  }, [expanded])
 
   const handleDelete = (): void => {
     setConfirmDeleteOpen(false)
@@ -134,11 +148,14 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
               {task.description && (
                 <div className="flex min-w-0 items-start gap-1.5 text-sm text-muted">
                   <span className="shrink-0 text-xs font-semibold text-text-base/70">内容:</span>
+                  {/* 展開時は高さを制限してカード内スクロールにする。
+                      制限しないと長い説明でカードが数百px伸び、「折りたたむ」ボタンが
+                      画面外まで押し出されて押せなくなってしまう */}
                   <p
                     ref={descriptionOverflow.ref}
                     className={
                       expanded
-                        ? 'min-w-0 whitespace-pre-wrap break-words'
+                        ? 'min-w-0 max-h-56 overflow-y-auto whitespace-pre-wrap break-words'
                         : 'min-w-0 line-clamp-2'
                     }
                   >
@@ -201,6 +218,7 @@ export function TaskCard({ task }: { task: Task }): JSX.Element {
             <div className="mt-1 flex justify-end">
               {/* アイコンだけだと折りたためることに気づかれにくいため、文言も添える */}
               <button
+                ref={toggleButtonRef}
                 type="button"
                 onClick={() => setExpanded((value) => !value)}
                 aria-expanded={expanded}
