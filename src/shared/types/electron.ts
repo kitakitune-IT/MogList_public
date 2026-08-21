@@ -16,7 +16,7 @@
  * - `declare global` で、TypeScript上で `window.mogulis` にアクセスできるようにする
  */
 
-import type { MascotTaskTier } from '@shared/constants'
+import type { MascotTaskTier, RuntimeApiConfig } from '@shared/constants'
 
 // スクリーンショット撮影結果(保存先ファイルパスとURL)の型
 export interface ScreenCaptureResult {
@@ -50,6 +50,8 @@ export interface PendingImagePayload {
 
 // window.mogulis として公開される関数一覧の型定義
 export interface MoguLisDesktopAPI {
+  /** Returns the API address selected by Main before the backend started listening. */
+  getRuntimeApiConfig(): Promise<RuntimeApiConfig>
   /** Shows the main window, keeping whatever route it was last on. */
   // (メインウィンドウを、直前のルートのまま表示する)
   openMainWindow(): Promise<void>

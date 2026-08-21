@@ -10,7 +10,6 @@
 
 // .envファイルで定義している環境変数の一覧と型
 interface ImportMetaEnv {
-  readonly VITE_API_BASE_URL: string
   readonly VITE_USE_MOCK_API: string
 }
 

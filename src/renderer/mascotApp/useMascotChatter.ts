@@ -14,8 +14,8 @@
  *   タスク状況フェーズの半分の確率で選ぶ(全コメントのおよそ4回に1回)。
  *   言い回しの数で頻度が決まらないよう、割合は`URGENT_REMINDER_RATE`で明示している
  * - 雑談フェーズでは、タスクと関係ない固定の一言(「なでてー」等)を1つ話す
- * - `enabled`がfalseの間(メニュー操作中・ドラッグ中・解析中など)はそのフェーズを
- *   スキップする(何も言わない)が、サイクルの時間配分そのものは崩さない
+ * - `enabled`がfalseの間(設定OFF・メニュー操作中・ドラッグ中・解析中など)は
+ *   timerもTask API通信も開始しない。実行中の通信は中断し、遅れて返った応答も破棄する
  * - タスク状況フェーズは、選ばれた言い回しの緊急度に応じて色を変える:
  *   締切24時間以内でまだ間に合うタスクの念押しだけ`variant: 'urgent'`(赤系)、
  *   期限切れ・24時間より先の締切など「これからやる必要がある話」は`variant: 'notice'`
@@ -24,7 +24,7 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { DEFAULT_API_BASE_URL } from '@shared/constants'
+import { fetchMascotJson } from './mascotApi'
 
 // 30秒サイクル = タスク状況20秒 + 雑談10秒
 const TASK_PHASE_MS = 20_000
@@ -50,37 +50,28 @@ export interface TaskFacts {
   completedCount: number | null
 }
 
-async function fetchJson<T>(path: string): Promise<T | null> {
-  try {
-    const response = await fetch(`${DEFAULT_API_BASE_URL}${path}`)
-    if (!response.ok) return null
-    return (await response.json()) as T
-  } catch {
-    return null
-  }
-}
-
 function formatDeadline(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return '締切不明'
   return `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
-async function fetchTaskFacts(): Promise<TaskFacts> {
+async function fetchTaskFacts(signal: AbortSignal): Promise<TaskFacts> {
   const [nearest, incomplete, overdue, dueSoon, today, thisWeek, completed] = await Promise.all([
     // 「次の締切」はこれから来る締切のこと。`incomplete`だと期限切れが先頭に来てしまうため、
     // 期限切れを含まない`upcoming`から締切の近い順に1件だけ取る
-    fetchJson<{ tasks: { title: string; deadline: string }[] }>(
-      '/tasks?filter=upcoming&sort=deadlineAsc&pageSize=1'
+    fetchMascotJson<{ tasks: { title: string; deadline: string }[] }>(
+      '/tasks?filter=upcoming&sort=deadlineAsc&pageSize=1',
+      signal
     ),
     // 「未完了◯個」は画面のサイドバーの「未完了」バッジと同じ数にしたいので、
     // 期限切れを含まない`upcoming`を使う(期限切れは専用の言い回しで別に伝える)
-    fetchJson<{ total: number }>('/tasks?filter=upcoming&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=overdue&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=dueSoon&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=today&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=thisWeek&pageSize=1'),
-    fetchJson<{ total: number }>('/tasks?filter=completed&pageSize=1')
+    fetchMascotJson<{ total: number }>('/tasks?filter=upcoming&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=overdue&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=dueSoon&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=today&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=thisWeek&pageSize=1', signal),
+    fetchMascotJson<{ total: number }>('/tasks?filter=completed&pageSize=1', signal)
   ])
 
   return {
@@ -207,36 +198,39 @@ export function useMascotChatter(
   ) => void,
   enabled: boolean
 ): void {
-  // 最新のshowBubble/enabledをtimeoutの外から参照するためのref(依存配列を安定させる)
+  // 最新のshowBubbleをtimeoutの外から参照するためのref
   const showBubbleRef = useRef(showBubble)
   showBubbleRef.current = showBubble
-  const enabledRef = useRef(enabled)
-  enabledRef.current = enabled
 
   useEffect(() => {
+    // OFF中はtimerもchatter専用Task API通信も一切開始しない
+    if (!enabled) return
+
     let cancelled = false
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const requestController = new AbortController()
 
     // タスク状況フェーズ(20秒間表示)→終わったら雑談フェーズへ
     const runTaskPhase = async (): Promise<void> => {
-      if (!cancelled && enabledRef.current) {
-        const facts = await fetchTaskFacts()
-        if (!cancelled && enabledRef.current) {
-          const phrase = pickTaskPhrase(facts)
-          showBubbleRef.current(phrase.message, { durationMs: TASK_PHASE_MS, variant: phrase.variant })
-        }
+      const facts = await fetchTaskFacts(requestController.signal)
+      if (cancelled) return
+      const phrase = pickTaskPhrase(facts)
+      showBubbleRef.current(phrase.message, {
+        durationMs: TASK_PHASE_MS,
+        variant: phrase.variant
+      })
+      if (!cancelled) {
+        timer = setTimeout(() => void runChatPhase(), TASK_PHASE_MS)
       }
-      if (!cancelled) timer = setTimeout(() => void runChatPhase(), TASK_PHASE_MS)
     }
 
     // 雑談フェーズ(10秒間表示)→終わったらタスク状況フェーズへ戻る
     const runChatPhase = async (): Promise<void> => {
-      if (!cancelled && enabledRef.current) {
-        showBubbleRef.current(pickRandom(FLOURISH_PHRASES), {
-          durationMs: CHAT_PHASE_MS,
-          variant: 'default'
-        })
-      }
+      if (cancelled) return
+      showBubbleRef.current(pickRandom(FLOURISH_PHRASES), {
+        durationMs: CHAT_PHASE_MS,
+        variant: 'default'
+      })
       if (!cancelled) timer = setTimeout(() => void runTaskPhase(), CHAT_PHASE_MS)
     }
 
@@ -245,6 +239,7 @@ export function useMascotChatter(
     return () => {
       cancelled = true
       clearTimeout(timer)
+      requestController.abort()
     }
-  }, [])
+  }, [enabled])
 }

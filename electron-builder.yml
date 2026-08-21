@@ -1,0 +1,28 @@
+appId: com.mogulis.app
+productName: MoguLis
+
+directories:
+  output: release
+  buildResources: resources
+
+# electron-viteの生成物だけをアプリ本体へ含める。package.jsonとproduction
+# dependenciesはelectron-builderが自動的に追加し、devDependenciesは除外する。
+files:
+  - out/**/*
+
+# electron-builderの標準構成を維持し、アプリコードとproduction dependenciesを
+# resources/app.asarへまとめる。
+asar: true
+
+# Tray/BrowserWindowが実行時に読む画像はapp.asar外のresources/resourcesへ置く。
+extraResources:
+  - from: resources
+    to: resources
+    filter:
+      - "**/*"
+
+win:
+  # package:winの--dirと設定の両方でunpacked directoryだけを明示する。
+  target:
+    - dir
+  icon: icon.ico

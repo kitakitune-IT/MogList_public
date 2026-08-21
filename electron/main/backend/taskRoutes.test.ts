@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ApiErrorResponse, ApiHealth, Task, TaskListResponse } from '@shared/types/api'
+import { createRuntimeApiConfig } from '@shared/constants'
 import { taskStatusSummarySchema, type TaskStatusSummary } from './schemas/taskSchema'
 import { getDroppedFileExtension } from '../droppedFileExtension'
 import { createBackendServer } from './server'
@@ -32,6 +33,7 @@ async function createTestServer(userDataPath?: string, now?: () => Date): Promis
   const server = await createBackendServer({
     version: 'test-version',
     userDataPath: resolvedUserDataPath,
+    apiBaseUrl: createRuntimeApiConfig(3000).baseUrl,
     logger: false,
     now
   })
@@ -543,7 +545,7 @@ describe('task CRUD API', () => {
     const settingsPath = join(userDataPath, 'data', 'settings.json')
     const analysesPath = join(userDataPath, 'data', 'analyses.json')
     const corruptSource = '{ secret task body and invalid JSON'
-    const settingsSource = JSON.stringify({ version: 1 })
+    const settingsSource = JSON.stringify({ version: 2, apiPort: 3000 })
     const analysesSource = JSON.stringify({ version: 1, analyses: [] })
     await mkdir(join(userDataPath, 'data'), { recursive: true })
     await writeFile(filePath, corruptSource, 'utf8')

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_API_BASE_URL } from '@shared/constants'
 import {
   ApiError,
   type ApiErrorInfo,
@@ -37,6 +36,7 @@ export class AssignmentAnalysisService {
     private readonly imageStore: AnalysisImageStore,
     private readonly apiKeyProvider: GeminiApiKeyProvider,
     private readonly geminiClient: GeminiAnalysisClient,
+    private readonly apiBaseUrl: string,
     private readonly now: () => Date = () => new Date()
   ) {}
 
@@ -163,7 +163,7 @@ export class AssignmentAnalysisService {
         error: null
       }))
       if (!completed) throw new Error('Analysis record disappeared')
-      return toAssignmentAnalysis(completed)
+      return toAssignmentAnalysis(completed, this.apiBaseUrl)
     } catch (error) {
       // Preserve storage failures as storage failures; they must not be
       // mislabeled as Gemini failures, and a failed write must not report success.
@@ -220,12 +220,12 @@ function safeErrorInfo(error: ApiError): ApiErrorInfo {
   return { code: error.code, message: error.message }
 }
 
-function toAssignmentAnalysis(record: AnalysisRecord): AssignmentAnalysis {
+function toAssignmentAnalysis(record: AnalysisRecord, apiBaseUrl: string): AssignmentAnalysis {
   const sourcePath = sourceKind(record) === 'image' ? 'image' : 'source'
   return {
     id: record.id,
     status: record.status,
-    sourceImageUrl: `${DEFAULT_API_BASE_URL}/assignment-analyses/${record.id}/${sourcePath}`,
+    sourceImageUrl: `${apiBaseUrl}/assignment-analyses/${record.id}/${sourcePath}`,
     createdAt: record.createdAt,
     result: record.result,
     error: record.error

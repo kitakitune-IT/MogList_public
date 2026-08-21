@@ -18,13 +18,27 @@ const hooks = vi.hoisted(() => ({
   save: vi.fn(),
   saveState: { isPending: false, isError: false, error: null },
   deleteMutate: vi.fn(),
-  deleteState: { isPending: false }
+  deleteState: { isPending: false },
+  portQuery: {
+    data: { apiPort: 3000 },
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn()
+  },
+  savePortMutate: vi.fn(),
+  savePortState: { isPending: false },
+  resetPortMutate: vi.fn(),
+  resetPortState: { isPending: false }
 }))
 
 vi.mock('@renderer/hooks/useGeminiSettings', () => ({
   useGeminiSettings: () => hooks.query,
   useSaveGeminiApiKey: () => ({ save: hooks.save, ...hooks.saveState }),
-  useDeleteGeminiApiKey: () => ({ mutate: hooks.deleteMutate, ...hooks.deleteState })
+  useDeleteGeminiApiKey: () => ({ mutate: hooks.deleteMutate, ...hooks.deleteState }),
+  useApiPortSettings: () => hooks.portQuery,
+  useSaveApiPort: () => ({ mutate: hooks.savePortMutate, ...hooks.savePortState }),
+  useResetApiPort: () => ({ mutate: hooks.resetPortMutate, ...hooks.resetPortState })
 }))
 
 import { SettingsPage } from './SettingsPage'
@@ -35,6 +49,9 @@ beforeEach(() => {
   hooks.deleteState.isPending = false
   hooks.save.mockReset()
   hooks.deleteMutate.mockReset()
+  hooks.portQuery.data = { apiPort: 3000 }
+  hooks.savePortMutate.mockReset()
+  hooks.resetPortMutate.mockReset()
 })
 
 function renderPage(): void {
@@ -104,6 +121,42 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(hooks.deleteMutate).toHaveBeenCalled())
     expect(screen.getByText('Gemini APIキーを削除しました。')).toBeInTheDocument()
+  })
+
+  it('shows the current port and the caution text', () => {
+    renderPage()
+    expect(screen.getByRole('spinbutton', { name: 'ポート番号' })).toHaveValue(3000)
+    expect(screen.getByText('わからない場合は触らないでね！')).toBeInTheDocument()
+  })
+
+  it('saves a valid port and explains that restart is required', async () => {
+    hooks.savePortMutate.mockImplementation((apiPort, options) => options.onSuccess({ apiPort }))
+    renderPage()
+    const input = screen.getByRole('spinbutton', { name: 'ポート番号' }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '4000' } })
+    fireEvent.submit(input.closest('form')!)
+
+    await waitFor(() => expect(hooks.savePortMutate).toHaveBeenCalledWith(4000, expect.any(Object)))
+    expect(screen.getByText('変更はMoguLisの再起動後に反映されます。')).toBeInTheDocument()
+  })
+
+  it('rejects an invalid port before calling the API', () => {
+    renderPage()
+    const input = screen.getByRole('spinbutton', { name: 'ポート番号' }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '1023' } })
+    fireEvent.submit(input.closest('form')!)
+    expect(screen.getByText('1024～65535の整数を入力してください。')).toBeInTheDocument()
+    expect(hooks.savePortMutate).not.toHaveBeenCalled()
+  })
+
+  it('resets only the port to 3000 and marks restart required', async () => {
+    hooks.portQuery.data = { apiPort: 4000 }
+    hooks.resetPortMutate.mockImplementation((_input, options) => options.onSuccess({ apiPort: 3000 }))
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: '3000に戻す' }))
+    await waitFor(() => expect(hooks.resetPortMutate).toHaveBeenCalled())
+    expect(screen.getByRole('spinbutton', { name: 'ポート番号' })).toHaveValue(3000)
+    expect(screen.getByText('変更はMoguLisの再起動後に反映されます。')).toBeInTheDocument()
   })
 })
 

@@ -2,12 +2,14 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { BACKEND_API_PREFIX } from '@shared/constants'
 import { ApiError } from '@shared/types/api'
-import { saveGeminiApiKeySchema } from '../schemas/settingsSchema'
+import { saveApiPortSchema, saveGeminiApiKeySchema } from '../schemas/settingsSchema'
+import type { SettingsRepository } from '../repositories/settingsRepository'
 import type { GeminiApiKeyProvider } from '../services/geminiApiKeyProvider'
 
 export async function registerSettingsRoutes(
   server: FastifyInstance,
-  apiKeyProvider: GeminiApiKeyProvider
+  apiKeyProvider: GeminiApiKeyProvider,
+  settingsRepository: SettingsRepository
 ): Promise<void> {
   const path = `${BACKEND_API_PREFIX}/settings/gemini-api-key`
 
@@ -21,6 +23,20 @@ export async function registerSettingsRoutes(
   server.delete(path, async (_request, reply) => {
     await apiKeyProvider.delete()
     return sendNoContent(reply)
+  })
+
+  const apiPortPath = `${BACKEND_API_PREFIX}/settings/api-port`
+  server.get(apiPortPath, async () => ({ apiPort: await settingsRepository.getApiPort() }))
+
+  server.put(apiPortPath, async (request) => {
+    const { apiPort } = parse(saveApiPortSchema, request.body)
+    await settingsRepository.saveApiPort(apiPort)
+    return { apiPort }
+  })
+
+  server.post(`${apiPortPath}/reset`, async () => {
+    await settingsRepository.resetApiPort()
+    return { apiPort: await settingsRepository.getApiPort() }
   })
 }
 

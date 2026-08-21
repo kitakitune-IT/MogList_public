@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { GeminiApiKeyStatus } from '@shared/types/api'
 import {
   deleteGeminiApiKey,
+  getApiPortSettings,
   getGeminiApiKeyStatus,
+  resetApiPort,
+  saveApiPort,
   saveGeminiApiKey
 } from '@renderer/services/api/settingsApi'
 import { queryKeys } from './queryKeys'
@@ -67,6 +70,33 @@ export function useDeleteGeminiApiKey() {
         updatedAt: null
       }
       queryClient.setQueryData(queryKeys.geminiApiKeySettings(), status)
+    }
+  })
+}
+
+export function useApiPortSettings() {
+  return useQuery({
+    queryKey: queryKeys.apiPortSettings(),
+    queryFn: getApiPortSettings
+  })
+}
+
+export function useSaveApiPort() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: saveApiPort,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(queryKeys.apiPortSettings(), settings)
+    }
+  })
+}
+
+export function useResetApiPort() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: resetApiPort,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(queryKeys.apiPortSettings(), settings)
     }
   })
 }

@@ -13,6 +13,13 @@
 
 import { app, BrowserWindow, dialog } from 'electron'
 import { startBackend, stopBackend } from './backend/lifecycle'
+import { BACKEND_HOST } from '@shared/constants'
+import { resolveSettingsFilePath } from './backend/settingsPath'
+import {
+  backendStartupDialogMessage,
+  backendStartupLogFields,
+  toBackendStartupError
+} from './backend/startupError'
 import { createSafeStorageEncryptionProvider } from './backend/encryption/safeStorageEncryption'
 import { registerIpcHandlers } from './ipc'
 import { createTray } from './tray'
@@ -48,7 +55,7 @@ if (!hasSingleInstanceLock) {
   void app
     .whenReady()
     .then(async () => {
-      await startBackend({
+      const startedBackend = await startBackend({
         version: app.getVersion(),
         userDataPath: app.getPath('userData'),
         encryptionProvider: createSafeStorageEncryptionProvider(),
@@ -56,7 +63,7 @@ if (!hasSingleInstanceLock) {
       })
 
       // レンダラー(画面側)から呼び出せるIPC関数(openMainWindow等)を登録する
-      registerIpcHandlers()
+      registerIpcHandlers(startedBackend.runtimeApiConfig)
       // デスクトップ右下に表示する常駐リスのウィンドウを作成する
       createMascotWindow()
       // タスクトレイにアイコンとメニュー(管理画面を開く/終了)を作成する
@@ -79,11 +86,16 @@ if (!hasSingleInstanceLock) {
       })
     })
     .catch((error: unknown) => {
-      console.error('Failed to start the local backend:', error)
-      const message = error instanceof Error ? error.message : String(error)
+      const startupError = toBackendStartupError(
+        error,
+        null,
+        resolveSettingsFilePath(app.getPath('userData')),
+        BACKEND_HOST
+      )
+      console.error('Failed to start the local backend:', backendStartupLogFields(startupError))
       dialog.showErrorBox(
         'バックエンドの起動に失敗しました',
-        `ローカルAPIサーバーを起動できませんでした。\n\n${message}`
+        backendStartupDialogMessage(startupError)
       )
       app.quit()
     })

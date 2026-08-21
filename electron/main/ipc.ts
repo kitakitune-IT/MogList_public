@@ -30,7 +30,7 @@
 import { app, desktopCapturer, ipcMain, Notification, screen, shell } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { MascotTaskTier } from '@shared/constants'
+import type { MascotTaskTier, RuntimeApiConfig } from '@shared/constants'
 import type { PendingImagePayload, ScreenCaptureResult } from '@shared/types/electron'
 import { backendStatusEvents, taskEvents, type BackendStatus } from './backend/taskEvents'
 import { getDroppedFileExtension } from './droppedFileExtension'
@@ -76,7 +76,9 @@ function broadcastToAllWindows(channel: string, payload?: unknown): void {
 }
 
 /** アプリ起動時に一度だけ呼び出し、preloadから使えるすべてのIPCハンドラを登録する */
-export function registerIpcHandlers(): void {
+export function registerIpcHandlers(runtimeApiConfig: RuntimeApiConfig): void {
+  ipcMain.handle('mogulis:get-runtime-api-config', async () => structuredClone(runtimeApiConfig))
+
   // メインウィンドウを開く(既存のルートのまま表示するだけ)
   ipcMain.handle('mogulis:open-main-window', async () => {
     createMainWindow()

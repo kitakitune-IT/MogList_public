@@ -16,5 +16,6 @@ export const queryKeys = {
   tasks: (query: TaskListQuery = {}) => ['tasks', query] as const,
   task: (taskId: string) => ['tasks', 'detail', taskId] as const,
   health: () => ['health'] as const,
-  geminiApiKeySettings: () => ['settings', 'gemini-api-key'] as const
+  geminiApiKeySettings: () => ['settings', 'gemini-api-key'] as const,
+  apiPortSettings: () => ['settings', 'api-port'] as const
 }

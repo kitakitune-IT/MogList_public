@@ -9,6 +9,7 @@ import {
   type StorageRecoveryNotice
 } from '@shared/types/api'
 import { SettingsRepository } from './repositories/settingsRepository'
+import { resolveSettingsFilePath } from './settingsPath'
 import { AnalysisRepository } from './repositories/analysisRepository'
 import { TaskRepository } from './repositories/taskRepository'
 import { registerAssignmentAnalysisRoutes } from './routes/assignmentAnalysisRoutes'
@@ -37,6 +38,8 @@ export interface CreateBackendServerOptions {
   logger?: boolean
   geminiClient?: GeminiAnalysisClient
   now?: () => Date
+  settingsRepository?: SettingsRepository
+  apiBaseUrl: string
 }
 
 /**
@@ -72,9 +75,8 @@ export async function createBackendServer(
   const taskRepository = new TaskRepository(join(options.userDataPath, 'data', 'tasks.json'), {
     onRecovered: (notice) => storageRecoveries.push(notice)
   })
-  const settingsRepository = new SettingsRepository(
-    join(options.userDataPath, 'data', 'settings.json')
-  )
+  const settingsRepository =
+    options.settingsRepository ?? new SettingsRepository(resolveSettingsFilePath(options.userDataPath))
   const analysisRepository = new AnalysisRepository(
     join(options.userDataPath, 'data', 'analyses.json')
   )
@@ -111,7 +113,7 @@ export async function createBackendServer(
     new TaskService(taskRepository),
     new TaskStatusSummaryService(taskRepository, options.now)
   )
-  await registerSettingsRoutes(server, geminiApiKeyProvider)
+  await registerSettingsRoutes(server, geminiApiKeyProvider, settingsRepository)
   registerAssignmentAnalysisRoutes(
     server,
     new AssignmentAnalysisService(
@@ -122,6 +124,7 @@ export async function createBackendServer(
       ),
       geminiApiKeyProvider,
       options.geminiClient ?? new GoogleGeminiAnalysisClient(),
+      options.apiBaseUrl,
       options.now
     )
   )

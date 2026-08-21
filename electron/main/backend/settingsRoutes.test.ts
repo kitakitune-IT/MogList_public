@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ApiErrorResponse, GeminiApiKeyStatus } from '@shared/types/api'
+import { createRuntimeApiConfig } from '@shared/constants'
 import { SettingsRepository } from './repositories/settingsRepository'
 import {
   StoredGeminiApiKeyProvider,
@@ -61,6 +62,7 @@ async function createTestServer(
   const server = await createBackendServer({
     version: 'test-version',
     userDataPath: resolvedUserDataPath,
+    apiBaseUrl: createRuntimeApiConfig(3000).baseUrl,
     encryptionProvider,
     logger: false
   })
@@ -106,9 +108,11 @@ describe('Gemini API key settings', () => {
     const fileSource = await readFile(filePath, 'utf8')
     const document = JSON.parse(fileSource) as {
       version: number
+      apiPort: number
       geminiApiKey: { encryptedValue: string; lastFour: string }
     }
-    expect(document.version).toBe(1)
+    expect(document.version).toBe(2)
+    expect(document.apiPort).toBe(3000)
     expect(document.geminiApiKey.encryptedValue).not.toBe(TEST_API_KEY)
     expect(document.geminiApiKey.lastFour).toBe('7890')
     expect(fileSource).not.toContain(TEST_API_KEY)
@@ -148,7 +152,30 @@ describe('Gemini API key settings', () => {
       updatedAt: null
     })
     const fileSource = await readFile(join(userDataPath, 'data', 'settings.json'), 'utf8')
-    expect(JSON.parse(fileSource)).toEqual({ version: 1 })
+    expect(JSON.parse(fileSource)).toEqual({ version: 2, apiPort: 3000 })
+  })
+
+  it('reads, validates, saves, and resets the API port without changing the Gemini key', async () => {
+    const userDataPath = await createUserDataPath()
+    const server = await createTestServer(userDataPath)
+    await server.inject({ method: 'PUT', url: settingsPath, payload: { apiKey: TEST_API_KEY } })
+
+    expect((await server.inject({ method: 'GET', url: '/api/v1/settings/api-port' })).json()).toEqual({ apiPort: 3000 })
+    expect((await server.inject({ method: 'PUT', url: '/api/v1/settings/api-port', payload: { apiPort: 4000 } })).json()).toEqual({ apiPort: 4000 })
+
+    for (const apiPort of [1023, 65536, 3000.5, '3000']) {
+      const response = await server.inject({
+        method: 'PUT',
+        url: '/api/v1/settings/api-port',
+        payload: { apiPort }
+      })
+      expect(response.statusCode).toBe(422)
+    }
+
+    expect((await server.inject({ method: 'POST', url: '/api/v1/settings/api-port/reset' })).json()).toEqual({ apiPort: 3000 })
+    const document = JSON.parse(await readFile(join(userDataPath, 'data', 'settings.json'), 'utf8'))
+    expect(document).toMatchObject({ version: 2, apiPort: 3000 })
+    expect(document.geminiApiKey).toBeDefined()
   })
 
   it('rejects empty, short, multiline, non-string, and oversized keys', async () => {
@@ -219,6 +246,7 @@ describe('Gemini API key settings', () => {
       createBackendServer({
         version: 'test-version',
         userDataPath,
+        apiBaseUrl: createRuntimeApiConfig(3000).baseUrl,
         encryptionProvider: new TestEncryptionProvider(),
         logger: false
       })

@@ -14,9 +14,10 @@
  * - 現在生成済みのウィンドウを他のファイル(ipc.tsなど)から取得できるようにする
  */
 
-import { app, BrowserWindow, screen } from 'electron'
+import { BrowserWindow, screen } from 'electron'
 import path from 'node:path'
 import { MASCOT_TIER_SIZE_SCALE, MASCOT_WINDOW_SIZE, type MascotTaskTier } from '@shared/constants'
+import { bundledResourcePath } from './resourcePath'
 
 // メインウィンドウとマスコットウィンドウは、アプリ全体で1つだけ存在させたいので
 // モジュールの外側(グローバル)の変数として保持しておく
@@ -53,11 +54,10 @@ function preloadPath(): string {
 
 /**
  * アプリアイコン(タスクバー・ウィンドウ左上等に使われる)のファイルパスを組み立てる。
- * `resources/`はビルドでハッシュ化されないため、開発時・ビルド後のどちらでも
- * 同じ相対パスで見つかる(tray.tsのアイコン読み込みと同じ考え方)。
+ * 開発時・packaged時の配置差はbundledResourcePathで吸収する。
  */
 function appIconPath(): string {
-  return path.join(app.getAppPath(), 'resources/icon.png')
+  return bundledResourcePath('icon.png')
 }
 
 /**

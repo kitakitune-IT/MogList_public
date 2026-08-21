@@ -22,31 +22,10 @@
  */
 
 import { useEffect, useState } from 'react'
-import { DEFAULT_API_BASE_URL, type MascotTaskTier } from '@shared/constants'
+import type { MascotTaskTier } from '@shared/constants'
+import { fetchMascotTaskCount, fetchNearestUpcomingDeadline } from './mascotApi'
 
 export type { MascotTaskTier }
-
-async function fetchTotal(filter: string): Promise<number> {
-  const response = await fetch(`${DEFAULT_API_BASE_URL}/tasks?filter=${filter}&pageSize=1`)
-  if (!response.ok) throw new Error(`Failed to fetch task count (${response.status})`)
-  const data = (await response.json()) as { total: number }
-  return data.total
-}
-
-/**
- * これから来る締切のうち、最も近いもの(ISO文字列)を1件取得する。無ければnull。
- * 「24時間前になったら再判定する」タイマーを張るためのものなので、既に過ぎた締切は対象外。
- * `incomplete`だと期限切れが先頭に来てしまい、次に来る締切のタイマーを
- * 張れないままになっていた。
- */
-async function fetchNearestUpcomingDeadline(): Promise<string | null> {
-  const response = await fetch(
-    `${DEFAULT_API_BASE_URL}/tasks?filter=upcoming&sort=deadlineAsc&pageSize=1`
-  )
-  if (!response.ok) throw new Error(`Failed to fetch nearest deadline (${response.status})`)
-  const data = (await response.json()) as { tasks: { deadline: string }[] }
-  return data.tasks[0]?.deadline ?? null
-}
 
 /**
  * `overdue`という名前だが、これは「締切24時間以内」の急ぎ表情のこと。
@@ -84,8 +63,8 @@ export function useMascotTaskTier(): MascotTaskTier {
     const refresh = async (): Promise<void> => {
       try {
         const [upcomingCount, dueSoonCount, nearestDeadline] = await Promise.all([
-          fetchTotal('upcoming'),
-          fetchTotal('dueSoon'),
+          fetchMascotTaskCount('upcoming'),
+          fetchMascotTaskCount('dueSoon'),
           fetchNearestUpcomingDeadline()
         ])
         if (cancelled) return

@@ -8,14 +8,20 @@ import { queryKeys } from './queryKeys'
 const api = vi.hoisted(() => ({
   deleteGeminiApiKey: vi.fn(),
   getGeminiApiKeyStatus: vi.fn(),
-  saveGeminiApiKey: vi.fn()
+  saveGeminiApiKey: vi.fn(),
+  getApiPortSettings: vi.fn(),
+  saveApiPort: vi.fn(),
+  resetApiPort: vi.fn()
 }))
 
 vi.mock('@renderer/services/api/settingsApi', () => api)
 
 import {
   useDeleteGeminiApiKey,
+  useApiPortSettings,
   useGeminiSettings,
+  useResetApiPort,
+  useSaveApiPort,
   useSaveGeminiApiKey
 } from './useGeminiSettings'
 
@@ -98,6 +104,25 @@ describe('Gemini settings hooks', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.error).toBe(error)
+  })
+})
+
+describe('API port settings hooks', () => {
+  it('loads, saves, and resets the cached API port setting', async () => {
+    api.getApiPortSettings.mockResolvedValue({ apiPort: 3000 })
+    api.saveApiPort.mockResolvedValue({ apiPort: 4000 })
+    api.resetApiPort.mockResolvedValue({ apiPort: 3000 })
+    const { queryClient, wrapper } = createHarness()
+    const query = renderHook(() => useApiPortSettings(), { wrapper })
+    await waitFor(() => expect(query.result.current.data).toEqual({ apiPort: 3000 }))
+
+    const save = renderHook(() => useSaveApiPort(), { wrapper })
+    await act(async () => { await save.result.current.mutateAsync(4000) })
+    expect(queryClient.getQueryData(queryKeys.apiPortSettings())).toEqual({ apiPort: 4000 })
+
+    const reset = renderHook(() => useResetApiPort(), { wrapper })
+    await act(async () => { await reset.result.current.mutateAsync() })
+    expect(queryClient.getQueryData(queryKeys.apiPortSettings())).toEqual({ apiPort: 3000 })
   })
 })
 

@@ -27,7 +27,7 @@ cp .env.example .env
 npm run dev
 ```
 
-`electron-vite dev` により、レンダラーのHMR付きVite開発サーバーとElectronアプリが同時に起動します。Electron Mainは `http://127.0.0.1:3000` でローカルHTTPバックエンドを起動し、listen完了後にデスクトップ右下付近へ「もぐた」の透過ウィンドウを表示します。
+`electron-vite dev` により、レンダラーのHMR付きVite開発サーバーとElectronアプリが同時に起動します。Electron Mainは設定画面で保存されたローカルAPIポート（既定3000）でHTTPバックエンドを起動し、listen完了後にデスクトップ右下付近へ「もぐた」の透過ウィンドウを表示します。
 
 ## Electron起動のみ確認したい場合
 
@@ -61,12 +61,11 @@ npm run build
 `.env`（`.env.example` を参照）:
 
 ```env
-VITE_API_BASE_URL=http://127.0.0.1:3000/api/v1
 VITE_USE_MOCK_API=true
 ```
 
 - `VITE_USE_MOCK_API=true` の場合、実際のHTTP通信を行わず `src/renderer/mocks/` のモックレスポンスを返します（デフォルト）。
-- `VITE_API_BASE_URL` は実APIのベースURLです。
+- 実APIのportは設定画面から保存され、Electron Mainが起動時に読み込みます。Vite環境変数には依存しません。
 
 ## モックAPIの使い方
 
@@ -90,12 +89,11 @@ VITE_USE_MOCK_API=true
 1. `.env` を以下のように変更する。
 
    ```env
-   VITE_API_BASE_URL=http://127.0.0.1:3000/api/v1
    VITE_USE_MOCK_API=false
    ```
 
 2. `npm run dev` を再起動する。ローカルバックエンドはElectron Mainから自動起動する。
-3. PowerShell等から `GET http://127.0.0.1:3000/api/v1/health` が成功することを確認する。
+3. PowerShell等から設定中のport（既定3000）へ `GET /api/v1/health` が成功することを確認する。
 4. ダッシュボード右上の接続状態バッジが「APIに接続中」になることを確認する。
 
 実APIモードでは画像解析から確認・修正・タスク登録まで利用できます。タスクは`app.getPath('userData')/data/tasks.json`、解析メタデータは`data/analyses.json`、解析元画像は`images/<analysisId>.<ext>`へ保存されます。画像解析前に設定画面でGemini APIキーを保存してください。
